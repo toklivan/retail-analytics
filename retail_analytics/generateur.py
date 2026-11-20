@@ -12,10 +12,10 @@ import json
 import random
 import uuid
 from datetime import date, datetime, time, timedelta
-from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from retail_analytics.catalogue import SAISONS, code_barres_fictif, lister_produits
+from retail_analytics.tva import ht_depuis_ttc
 
 GRAINE = 2026
 DEBUT = date(2026, 1, 1)
@@ -71,12 +71,6 @@ def tirer(rng, poids):
 def nouvel_identifiant(rng):
     """Identifiant au format des exports (UUID en majuscules), reproductible grâce à rng."""
     return str(uuid.UUID(int=rng.getrandbits(128), version=4)).upper()
-
-
-def ht_depuis_ttc(ttc_centimes, taux):
-    """Montant HT en centimes, arrondi au centime le plus proche (0,5 vers le haut)."""
-    ht = Decimal(ttc_centimes) / (1 + Decimal(str(taux)))
-    return int(ht.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def montant(centimes):
