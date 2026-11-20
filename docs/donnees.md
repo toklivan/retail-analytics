@@ -463,6 +463,12 @@ En v0.1 : un magasin fictif (« Épicerie Exemple »), du 1er janvier au 14 octo
 
 Un comptage au 14/10/2026, avec les pièges d'un vrai comptage : des produits comptés en rayon puis en réserve, quelques produits vendus mais pas comptés, deux nouveautés au référentiel jamais vendues, un code-barres inconnu, une mauvaise lecture (clé fausse) et une faute de frappe dans une quantité. Il a son propre tirage au hasard : le modifier ne change pas les ventes.
 
+**Les achats (v0.6)**
+
+Des fournisseurs inventés, un par forme de document : un grossiste (facture HT, références internes, colisage), un hypermarché (ticket TTC, codes-barres, lignes de remise), une petite cave (facture HT courte), un fournisseur en facture électronique et un fournisseur qui fournit un export CSV. Les livraisons suivent les ventes : le générateur passe commande quand le stock d'un produit baisse, à un coût déduit du prix de vente. Elles ont leur propre tirage au hasard : les ventes ne changent pas.
+
+Les tests n'appellent jamais le service de lecture. Pour chaque document, le générateur écrit la réponse que le service aurait rendue, avec des erreurs de lecture typiques (un chiffre mal lu, une ligne inventée, un total illisible). Quelques tickets sont aussi dessinés en image avec matplotlib, pour l'écran de démonstration.
+
 **Une vérité terrain**
 
 Le générateur connaît le coût réel de chaque unité vendue, puisqu'il invente les livraisons et les ventes. Le moteur PEPS doit retrouver exactement ces coûts : c'est son test principal.
