@@ -174,22 +174,30 @@ Le fichier saisi s'appelle `inventaire-AAAA-MM-JJ.csv` et ne contient que `code_
 
 ### `achats` (v0.6) : une ligne par document d'achat
 
+Les achats gardent ce qui est imprimé sur le document : quantités, prix et montants tels qu'ils y figurent, HT ou TTC. Le montant HT d'une ligne et le coût unitaire sont calculés, jamais stockés : une valeur qui n'est pas stockée ne peut pas se désynchroniser après une correction. En v0.6, les deux tables sont des fichiers CSV dans `data/raw/achats/`, avec les justificatifs (`justificatifs/`) et la réponse brute du service de lecture (`lectures/`), nommés par l'identifiant de l'achat.
+
 | Colonne | Contenu |
 |---|---|
-| `id_achat` | Identifiant interne |
+| `id_achat` | Identifiant interne, daté et numéroté : `2026-11-20-001` |
 | `type_document` | Facture électronique, facture papier, ticket de caisse, sans justificatif |
 | `fournisseur` | Fournisseur ou lieu d'achat |
 | `date_achat` | Date de la facture ou du ticket |
 | `numero_document` | Numéro de facture ou de ticket, vide si sans justificatif |
-| `total_declare` | Total écrit sur le document, saisi pour contrôle |
+| `total_declare` | Total écrit sur le document, en centimes, pour contrôle |
+| `remise_globale` | Remise de bas de document (fidélité, bon de réduction), en centimes, répartie sur les lignes au prorata |
 | `prix_saisis_en` | HT ou TTC, selon ce qu'affiche le document |
 | `source` | Photo, PDF, facture électronique, export fournisseur, saisie manuelle |
 | `statut` | Brouillon ou validé ; seul un achat validé crée des lots |
 | `photo` | Chemin vers l'image ou le PDF du justificatif, si elle existe |
+| `empreinte_photo` | Empreinte du fichier justificatif : deux fichiers identiques ont la même, ce qui repère une photo déjà importée |
 
 ### `lignes_achat` (v0.6) : une ligne par article d'un achat
 
-`id_achat`, `reference_fournisseur`, `code_barres`, `libelle_document`, `libelle` (produit rattaché), `quantite_colis`, `unites_par_colis`, `unites_gratuites`, `prix_colis`, `remise`, `montant_ht`, `taux_tva`.
+`id_achat`, `numero_ligne`, `reference_fournisseur`, `code_barres`, `libelle_document`, `libelle` (produit rattaché, vide tant que la ligne ne l'est pas), `quantite_colis`, `unites_par_colis`, `unites_gratuites`, `prix_colis`, `remise`, `montant_ligne` (tel qu'imprimé, HT ou TTC selon `prix_saisis_en`), `taux_tva`.
+
+### `correspondances_fournisseurs` (v0.6)
+
+La mémoire des rattachements : `fournisseur`, `reference_fournisseur`, `libelle_document`, `libelle`, `unites_par_colis`. Une ligne d'achat avec un code-barres se rattache par la table de correspondance ; sinon par le couple fournisseur et référence, ou fournisseur et libellé imprimé. Chaque rattachement validé à l'écran y est ajouté, avec le colisage habituel.
 
 ### `lots` (v0.7)
 
