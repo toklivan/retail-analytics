@@ -4,6 +4,8 @@ Un outil d'analyse et de pilotage pour un commerce d'alimentation de proximité.
 
 **État : en construction.** La phase 1 (v0.1.0 à v0.4.0), consacrée aux ventes, est livrée. La phase 2 a commencé avec l'inventaire (v0.5.0). Ce qui fonctionne déjà est listé dans [État actuel](#état-actuel). Le reste est décrit dans la [feuille de route](ROADMAP.md).
 
+L'avancement, version par version et étape par étape, est publié sur une [page d'avancement](https://toklivan.github.io/retail-analytics/), mise à jour à chaque fusion dans la branche principale.
+
 ## Pourquoi ce projet
 
 J'ai tenu un commerce d'alimentation de proximité pendant une dizaine d'années. La caisse enregistre chaque vente, les factures arrivent chaque semaine, la banque envoie son relevé chaque mois. Les données sont là. Ce qui manque, c'est le temps de les croiser.
@@ -125,6 +127,14 @@ python -m retail_analytics compter --dossier data/raw
 ```
 
 Une scanette USB ou Bluetooth se comporte comme un clavier : chaque scan affiche le libellé du produit, puis la quantité se tape au clavier (Entrée seule pour 1). Chaque ligne est écrite aussitôt dans `inventaire-AAAA-MM-JJ.csv` ; relancer la commande le même jour complète le fichier. Une ligne vide termine la saisie.
+
+Produire la page d'avancement à partir de la feuille de route :
+
+```
+python -m retail_analytics avancement
+```
+
+La page est écrite dans `site/index.html` et s'ouvre dans un navigateur. C'est la même page que celle publiée en ligne.
 
 Lancer les tests :
 

@@ -67,7 +67,7 @@ Sources : l'inventaire, puis les achats : factures et tickets pris en photo, fac
 
 Décision prise : deux fichiers séparés. Le comptage (`code_barres;quantite`) change à chaque inventaire ; le lien libellé ↔ code-barres, rangé dans la table de correspondance, se remplit une fois. Le libellé de caisse n'est jamais saisi pendant le comptage.
 
-### v0.6.0 : les achats en photo (Prévu)
+### v0.6.0 : les achats en photo (En cours)
 
 > Je prends ma facture en photo, l'outil fait le reste.
 
@@ -79,7 +79,18 @@ Décision prise : deux fichiers séparés. Le comptage (`code_barres;quantite`) 
 - Saisie manuelle en dernier recours, dans les mêmes écrans
 - Coût unitaire réel : colisage, remises et gratuités ramenés à l'unité vendue
 
-Décisions à prendre avant de commencer : le service de lecture des images (coût par document, confidentialité, conservation des données) et l'outil des écrans de validation.
+Décisions prises : lecture des images par Mistral, hébergé en Europe ; écrans de validation avec Streamlit ; achats stockés en CSV, le stockage persistant restant à trancher en v0.7.
+
+Étapes, une pull request chacune, un seul tag à la fin :
+
+- [x] Modèle des achats, coût unitaire réel et contrôles
+- [x] Rattachement des lignes aux produits et mémoire par fournisseur
+- [ ] Achats fictifs : livraisons, colisage, hausses, promotions, gratuités
+- [ ] Réponses de lecture enregistrées et adaptateur photo, testés sans réseau
+- [ ] Lecture réelle des photos et des PDF
+- [ ] Écran de validation et saisie manuelle
+- [ ] Factures électroniques et exports des fournisseurs
+- [ ] Tickets fictifs dessinés, documentation et tag
 
 ### v0.7.0 : le coût réel et la marge (Prévu)
 

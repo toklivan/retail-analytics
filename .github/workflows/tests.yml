@@ -17,3 +17,30 @@ jobs:
           python-version: "3.14"
       - run: pip install -r requirements.txt
       - run: python -m pytest
+
+  # Publie la page d'avancement sur GitHub Pages, après des tests verts, à chaque push sur main.
+  pages:
+    needs: tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Droits nécessaires à la publication, limités à cette tâche.
+    permissions:
+      pages: write
+      id-token: write
+    # L'environnement « github-pages » affiche l'adresse de la page dans l'onglet Actions.
+    environment:
+      name: github-pages
+      url: ${{ steps.publication.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements.txt
+      - run: python -m retail_analytics avancement --sortie site/index.html
+      # Emballe le dossier site/, puis le met en ligne.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: publication
+        uses: actions/deploy-pages@v4
