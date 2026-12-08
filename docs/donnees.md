@@ -199,6 +199,14 @@ Les achats gardent ce qui est imprimé sur le document : quantités, prix et mon
 
 La mémoire des rattachements : `fournisseur`, `reference_fournisseur`, `libelle_document`, `libelle`, `unites_par_colis`. Une ligne d'achat avec un code-barres se rattache par la table de correspondance ; sinon par le couple fournisseur et référence, ou fournisseur et libellé imprimé. Chaque rattachement validé à l'écran y est ajouté, avec le colisage habituel.
 
+Les règles, dans `rattachement.py` :
+- l'ordre de recherche est fixe : code-barres, puis référence, puis libellé imprimé. Une ligne déjà rattachée garde son produit ;
+- une clé qui mène à deux produits différents (un code-barres partagé par deux libellés, un libellé imprimé commun à deux références) ne rattache rien : la ligne reste à rattacher à la main ;
+- le libellé imprimé est comparé en majuscules, espaces simplifiés ; rien de plus ;
+- le colisage habituel du produit chez ce fournisseur complète une ligne qui n'en a pas ; un colisage lu sur le document l'emporte toujours ;
+- seuls les achats validés enrichissent la mémoire. Une entrée par fournisseur et référence, ou par fournisseur et libellé imprimé quand il n'y a pas de référence : le rattachement le plus récent remplace l'ancien ;
+- chaque produit de la mémoire doit exister dans la table de correspondance.
+
 ### `lots` (v0.7)
 
 Une ligne par entrée en stock : une ligne d'achat ou le stock de départ d'un inventaire.
@@ -534,3 +542,5 @@ Prix de vente suggéré pour un taux de marque cible : prix HT = coût HT / (1 �
 - La saisie à la scanette (`compter`) n'a pas de touche pour annuler la dernière ligne : une erreur se corrige en modifiant le fichier `inventaire-AAAA-MM-JJ.csv`, un simple CSV.
 - Le contrôle de TVA des achats vérifie seulement que le taux de chaque ligne est un taux légal, pas qu'il est le bon pour ce produit : le taux par produit n'est pas encore déduit des ventes.
 - Un coût unitaire qui s'écarte de plus de 30 % du dernier achat validé du même produit est signalé à la saisie. Ce seuil fixe vise les erreurs de lecture et de colisage ; il ne remplace pas les alertes de prix de la v0.8.
+- Le rattachement par libellé imprimé ne tolère que les écarts de casse et d'espaces. Un libellé mal lu d'une seule lettre n'est pas reconnu : la ligne reste à rattacher à la main, puis la correction validée entre dans la mémoire.
+- Le colisage habituel est celui de la mémoire pour ce produit chez ce fournisseur. Si le fournisseur livre le même produit en deux colisages (par 6 et par 24), aucun n'est proposé ; une erreur de colisage lue sur le document est repérée par le contrôle des prix inhabituels, pas par le rattachement.
