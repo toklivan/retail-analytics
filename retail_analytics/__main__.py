@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from retail_analytics import comptage, controles, generateur, indicateurs, inventaire, nettoyage, rapport, rayons, sumup
+from retail_analytics import avancement, comptage, controles, generateur, indicateurs, inventaire, nettoyage, rapport, rayons, sumup
 from retail_analytics.affichage import NOMS_MOYENS, date_fr, euros, evolution_fr, mois_fr, nombre, pourcentage
 
 
@@ -238,6 +238,20 @@ def commande_compter(args):
     print(f"{nombre(enregistrees)} ligne(s) ajoutée(s). Rapprochement avec la commande inventaire.")
 
 
+def commande_avancement(args):
+    versions, etapes = avancement.lire_feuille_de_route(Path(args.feuille_de_route).read_text(encoding="utf-8"))
+    # glob liste les fichiers dont le nom suit le motif : ici, tous les test_*.py du dossier.
+    textes = [chemin.read_text(encoding="utf-8") for chemin in Path(args.tests).glob("test_*.py")]
+    try:
+        page = avancement.construire_page(versions, etapes, avancement.compter_tests(textes), pd.Timestamp.today())
+    except ValueError as erreur:
+        raise SystemExit(f"Page impossible : {erreur}")
+    sortie = Path(args.sortie)
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    sortie.write_text(page, encoding="utf-8")
+    print(f"Page d'avancement écrite dans {sortie}")
+
+
 def main():
     # argparse lit les arguments de la ligne de commande et génère l'aide (--help).
     parseur = argparse.ArgumentParser(prog="retail_analytics")
@@ -277,6 +291,12 @@ def main():
     scanner.add_argument("--dossier", default="data/fictif", help="dossier où écrire inventaire-AAAA-MM-JJ.csv")
     scanner.add_argument("--correspondances", help="table libellé;rayon;code_barres (par défaut, dans le dossier)")
     scanner.set_defaults(fonction=commande_compter)
+
+    suivre = commandes.add_parser("avancement", help="produit la page d'avancement à partir de la feuille de route")
+    suivre.add_argument("--feuille-de-route", default="ROADMAP.md")
+    suivre.add_argument("--tests", default="tests", help="dossier des tests")
+    suivre.add_argument("--sortie", default="site/index.html", help="fichier produit, publié tel quel sur GitHub Pages")
+    suivre.set_defaults(fonction=commande_avancement)
 
     args = parseur.parse_args()
     args.fonction(args)
