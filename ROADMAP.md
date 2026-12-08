@@ -78,6 +78,7 @@ Décision prise : deux fichiers séparés. Le comptage (`code_barres;quantite`) 
 - Factures électroniques (Factur-X) lues directement, exports d'historique des fournisseurs importés
 - Saisie manuelle en dernier recours, dans les mêmes écrans
 - Coût unitaire réel : colisage, remises et gratuités ramenés à l'unité vendue
+- Application locale : les écrans des versions livrées (le mois, rayons et produits, rythme, inventaire, fiabilité), auxquels s'ajoutent ceux des achats
 
 Décisions prises : lecture des images par Mistral, hébergé en Europe ; écrans de validation avec Streamlit ; achats stockés en CSV, le stockage persistant restant à trancher en v0.7.
 
@@ -85,6 +86,7 @@ Décisions prises : lecture des images par Mistral, hébergé en Europe ; écran
 
 - [x] Modèle des achats, coût unitaire réel et contrôles
 - [x] Rattachement des lignes aux produits et mémoire par fournisseur
+- [x] Application locale : les écrans des versions déjà livrées
 - [ ] Achats fictifs : livraisons, colisage, hausses, promotions, gratuités
 - [ ] Réponses de lecture enregistrées et adaptateur photo, testés sans réseau
 - [ ] Lecture réelle des photos et des PDF
@@ -154,7 +156,7 @@ Limite assumée : c'est un outil de pilotage, pas une comptabilité. Il ne rempl
 
 ### v1.0.0 : l'application (Prévu)
 
-- Tableau de bord interactif couvrant les phases 1 à 3
+- Tableau de bord interactif couvrant les phases 1 à 3, complété à partir de l'application locale commencée en v0.6 : chaque version y ajoute son écran
 - Démo en ligne sur le jeu de données fictif
 
 ### v1.1.0 : la connexion à la caisse (Prévu)
