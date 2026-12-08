@@ -343,8 +343,7 @@ def construire_rapport(propres, resultats, mois, complets, etabli_le):
     ca = indicateurs.chiffre_affaires(tickets)
     if mois not in ca.index:
         raise ValueError(f"Aucune vente en {mois_fr(mois)}.")
-    # La comparaison n'a de sens qu'entre deux mois complets, tous deux avec des ventes.
-    comparable = bool(complets.get(mois, False) and complets.get(mois - 1, False)) and (mois - 1) in ca.index
+    comparable = indicateurs.comparable_au_mois_precedent(ca, complets, mois)
     par_rayon = indicateurs.ventes_par_rayon(ventes)
     comparaison = indicateurs.comparer_au_mois_precedent(par_rayon, mois)
     par_produit = indicateurs.classement_abc(indicateurs.ventes_par_produit(ventes, mois))
