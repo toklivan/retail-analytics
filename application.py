@@ -13,8 +13,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from retail_analytics import graphiques, indicateurs, inventaire, rapport, rayons
-from retail_analytics.affichage import NOMS_DES_JOURS, date_fr, euros, evolution_fr, mois_fr, mois_long, nombre, pourcentage
+from retail_analytics import achats, controles_achats, graphiques, indicateurs, inventaire, rapport, rayons
+from retail_analytics.affichage import NOMS_DES_JOURS, NOMS_DOCUMENTS, date_fr, euros, evolution_fr, mois_fr, mois_long, nombre, pourcentage
 from retail_analytics.chargement import dernier_inventaire, mois_a_detailler, preparer
 from retail_analytics.graphiques import nom_de_rayon
 
@@ -148,6 +148,55 @@ def ecran_fiabilite(propres, resultats, mois, complets, dossier):
             ["Contrôle", "Résultat"])
 
 
+def ecran_achats(propres, resultats, mois, complets, dossier):
+    st.header(f"Achats : {mois_long(mois)}")
+    documents, lignes = achats.lire_achats(dossier / "achats")
+    if documents.empty:
+        st.info(f"Aucun achat dans {dossier / 'achats'}.")
+        return
+    completes = achats.completer_lignes(documents, lignes)
+    # .dt.to_period("M") ramène chaque date à son mois, pour la comparer au mois choisi.
+    du_mois = documents[documents["date_achat"].dt.to_period("M") == mois]
+    lignes_du_mois = completes[completes["id_achat"].isin(du_mois["id_achat"])]
+
+    documents_case, montant_case, lignes_case = st.columns(3)
+    documents_case.metric("Documents", nombre(len(du_mois)))
+    montant_case.metric("Achats HT", euros(int(lignes_du_mois["montant_ht"].sum())))
+    lignes_case.metric("Lignes", nombre(len(lignes_du_mois)))
+
+    montants = lignes_du_mois.merge(du_mois[["id_achat", "fournisseur"]], on="id_achat")
+    par_fournisseur = montants.groupby("fournisseur").agg(documents=("id_achat", "nunique"), montant_ht=("montant_ht", "sum"))
+    tableau([[nom, nombre(ligne.documents), euros(int(ligne.montant_ht))] for nom, ligne in par_fournisseur.iterrows()],
+            ["Fournisseur", "Documents", "Achats HT"])
+
+    st.subheader("Le détail d'un document")
+    if du_mois.empty:
+        st.info("Aucun achat ce mois-ci.")
+    else:
+        # format_func choisit le texte affiché dans la liste ; la valeur rendue reste l'identifiant.
+        noms = {d.id_achat: f"{date_fr(d.date_achat)} · {d.fournisseur} · {NOMS_DOCUMENTS[d.type_document]} {d.numero_document}"
+                for d in du_mois.itertuples()}
+        choisi = st.selectbox("Document", list(noms), format_func=noms.get)
+        document = du_mois.set_index("id_achat").loc[choisi]
+        st.caption(f"Total imprimé : {euros(int(document['total_declare']))} {document['prix_saisis_en']}. "
+                   "Le coût unitaire HT tient compte du colisage, des remises et des unités gratuites.")
+        detail = completes[completes["id_achat"] == choisi]
+        # Une case vide (montant illisible, ligne incomplète) s'affiche « - » : rien n'est inventé.
+        detail = detail.assign(cout_arrondi=detail["cout_unitaire_ht"].round(),
+                               unites_gratuites=detail["unites_gratuites"].fillna(0), remise=detail["remise"].fillna(0))
+        tableau([[l.libelle_document, l.libelle, nombre(l.quantite_colis), nombre(l.unites_par_colis),
+                  nombre(l.unites_gratuites), rapport.euros_ou_tiret(l.prix_colis), euros(l.remise),
+                  rapport.euros_ou_tiret(l.montant_ht), rapport.euros_ou_tiret(l.cout_arrondi)]
+                 for l in detail.itertuples()],
+                ["Libellé imprimé", "Produit", "Colis", "Unités par colis", "Gratuites", "Prix du colis",
+                 "Remise", "Montant HT", "Coût unitaire HT"])
+
+    st.subheader("Contrôles des achats")
+    tableau([[nom, "OK" if ecarts.empty else f"{nombre(len(ecarts))} à vérifier"]
+             for nom, ecarts in controles_achats.controler_achats(documents, lignes).items()],
+            ["Contrôle", "Résultat"])
+
+
 # Chaque écran reçoit les mêmes données, même s'il n'en utilise qu'une partie.
 ECRANS = {
     "Le mois": ecran_mois,
@@ -155,6 +204,7 @@ ECRANS = {
     "Rythme du magasin": ecran_rythme,
     "Inventaire": ecran_inventaire,
     "Fiabilité des données": ecran_fiabilite,
+    "Achats": ecran_achats,
 }
 
 st.set_page_config(page_title="Retail Analytics", layout="wide")

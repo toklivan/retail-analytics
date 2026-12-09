@@ -1,0 +1,5 @@
+id_achat;numero_ligne;reference_fournisseur;code_barres;libelle_document;libelle;quantite_colis;unites_par_colis;unites_gratuites;prix_colis;remise;montant_ligne;taux_tva
+2026-03-02-001;1;G100;;COLA 33CL;Cola 33cl;2;24;0;1080;0;2160;0.055
+2026-03-02-001;2;G200;;CHIPS NATURE 150G;;1;12;;1632;;1632;0.055
+2026-03-03-001;1;;;LAIT DEMI-ECREME 1L;;6;1;0;100;;600;0.055
+2026-03-03-001;2;;;BEURRE DOUX 250G;;2;1;0;275;;;0.055

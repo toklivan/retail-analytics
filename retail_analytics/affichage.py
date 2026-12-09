@@ -5,6 +5,10 @@ import pandas as pd
 # Nom affiché de chaque moyen de paiement ; un moyen inconnu garde son libellé d'origine.
 NOMS_MOYENS = {"especes": "Espèces", "carte": "Carte", "plateforme": "Uber Eats"}
 
+# Nom affiché de chaque type de document d'achat.
+NOMS_DOCUMENTS = {"facture_electronique": "Facture électronique", "facture_papier": "Facture papier",
+                  "ticket": "Ticket de caisse", "sans_justificatif": "Sans justificatif"}
+
 NOMS_DES_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
                  "septembre", "octobre", "novembre", "décembre"]
 

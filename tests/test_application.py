@@ -28,9 +28,33 @@ def test_un_dossier_sans_export_affiche_comment_generer_le_jeu_fictif(tmp_path):
 
 
 @pytest.mark.parametrize("ecran", ["Le mois", "Rayons et produits", "Rythme du magasin", "Inventaire",
-                                   "Fiabilité des données"])
+                                   "Fiabilité des données", "Achats"])
 def test_chaque_ecran_s_affiche_sans_erreur(ecran):
     application = lancer(FIXTURES)
     application.sidebar.radio[0].set_value(ecran).run()
     assert not application.exception
     assert application.header[0].value.startswith(ecran)
+
+
+def test_l_ecran_des_achats_montre_les_documents_du_mois_et_les_controles():
+    application = lancer(FIXTURES)
+    application.sidebar.radio[0].set_value("Achats").run()
+    assert not application.exception
+    # Facture : 21,60 + 16,32 = 37,92 € HT. Ticket : le lait (6,00 € TTC) porte seul le bon de 1 €,
+    # puisque le beurre n'a pas de montant : 5,00 € TTC, soit 4,74 € HT. Total : 42,66 €.
+    assert [m.value for m in application.metric] == ["2", "42,66 €", "4"]
+    # La ligne sans montant n'est pas devinée : son montant et son coût s'affichent « - ».
+    application.selectbox[0].set_value("2026-03-03-001").run()
+    detail = application.dataframe[1].value
+    assert list(detail["Montant HT"]) == ["4,74 €", "-"]
+    controles = application.dataframe[2].value
+    assert controles.set_index("Contrôle").loc["total des documents", "Résultat"] == "1 à vérifier"
+
+
+def test_un_dossier_sans_achats_le_dit(tmp_path):
+    (tmp_path / "sumup").symlink_to(FIXTURES / "sumup")
+    (tmp_path / "correspondances.csv").symlink_to(FIXTURES / "correspondances.csv")
+    application = lancer(tmp_path)
+    application.sidebar.radio[0].set_value("Achats").run()
+    assert not application.exception
+    assert "Aucun achat" in application.info[0].value
