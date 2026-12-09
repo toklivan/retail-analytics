@@ -10,6 +10,7 @@ Les achats ont leur propre tirage au hasard : ils ne changent pas les ventes.
 Les montants sont en centimes entiers, tels qu'imprimés sur le document (HT ou TTC).
 """
 
+import json
 import math
 import unicodedata
 from collections import Counter, defaultdict
@@ -59,6 +60,12 @@ GRATUITES = {"libelle": "Cola 33cl", "debut": date(2026, 6, 1), "fin": date(2026
 REMISE_FIDELITE = 500   # bon de 5 € sur le premier ticket de l'hypermarché de chaque mois
 REMISE_LIGNE = 0.15     # remise immédiate sur quelques lignes de l'hypermarché
 FACTURE_TARDIVE = {"fournisseur": "Grossiste Exemple", "livraison": date(2026, 9, 8), "retard": 4}
+
+# Les erreurs typiques du service de lecture, glissées dans quelques lectures de photos.
+ERREURS_DE_LECTURE = ["chiffre mal lu", "ligne inventée", "total illisible"]
+ERREURS_PAR_TYPE = 4
+# Les chiffres qu'un lecteur confond sur un ticket thermique pâli : un 8 lu 3, un 1 lu 7...
+CHIFFRES_CONFONDUS = {"0": "8", "1": "7", "3": "8", "5": "6", "6": "5", "7": "1", "8": "3"}
 
 
 # --- Petits outils ---------------------------------------------------------
@@ -264,3 +271,92 @@ def verite_achats(achats, livraisons):
         "facture_tardive": {"id_achat": tardive["id_achat"].iloc[0], "fournisseur": FACTURE_TARDIVE["fournisseur"],
                             "livraison": FACTURE_TARDIVE["livraison"].isoformat(), "facture": facture.isoformat()},
     }
+
+
+# --- Les lectures des photos -----------------------------------------------------
+# Pour chaque document photographié, la réponse que le service de lecture aurait rendue,
+# au format imposé par lecture.py. Quelques-unes contiennent une erreur typique.
+
+def texte_ou_rien(valeur):
+    return None if pd.isna(valeur) else str(valeur)
+
+
+def lecture_juste(achat, lignes):
+    """Ce qu'un service sans erreur lirait sur ce document : ce qui est imprimé, montants en euros."""
+    colis_imprime = FOURNISSEURS[achat["fournisseur"]]["colis"]
+    return {
+        "fournisseur": achat["fournisseur"],
+        "type_document": "ticket" if achat["type_document"] == "ticket" else "facture",
+        "numero_document": achat["numero_document"],
+        "date_document": achat["date_achat"],
+        "prix_en": achat["prix_saisis_en"],
+        "total": int(achat["total_declare"]) / 100,
+        "remise_globale": int(achat["remise_globale"]) / 100,
+        "lignes": [{
+            "reference": texte_ou_rien(ligne["reference_fournisseur"]),
+            "code_barres": texte_ou_rien(ligne["code_barres"]),
+            "libelle": ligne["libelle_document"],
+            "quantite": int(ligne["quantite_colis"]),
+            # Un ticket d'hypermarché n'imprime pas de colisage : le rattachement le retrouvera.
+            "unites_par_colis": int(ligne["unites_par_colis"]) if colis_imprime else None,
+            "unites_gratuites": int(ligne["unites_gratuites"]),
+            "prix_unitaire": int(ligne["prix_colis"]) / 100,
+            "remise": int(ligne["remise"]) / 100,
+            "montant": int(ligne["montant_ligne"]) / 100,
+            "taux_tva": round(float(ligne["taux_tva"]) * 100, 2),
+        } for ligne in lignes],
+    }
+
+
+def reponse_du_service(document):
+    """La réponse brute, de la même forme que celle de Mistral : le document rempli y est un texte JSON."""
+    return {"model": "lecture-fictive", "pages": [], "document_annotation": json.dumps(document, ensure_ascii=False)}
+
+
+def mal_lire_un_chiffre(rng, document):
+    """Un chiffre confondu dans le prix ou le montant d'une ligne. Rend ce qui a été changé."""
+    candidats = [(numero, champ) for numero in range(len(document["lignes"])) for champ in ["prix_unitaire", "montant"]]
+    rng.shuffle(candidats)
+    for numero, champ in candidats:
+        imprime = round(document["lignes"][numero][champ] * 100)
+        chiffres = str(imprime)
+        positions = [i for i, chiffre in enumerate(chiffres) if chiffre in CHIFFRES_CONFONDUS]
+        if positions:
+            i = rng.choice(positions)
+            lu = int(chiffres[:i] + CHIFFRES_CONFONDUS[chiffres[i]] + chiffres[i + 1:])
+            document["lignes"][numero][champ] = lu / 100
+            return {"numero_ligne": numero + 1, "champ": champ, "imprime": imprime, "lu": lu}
+    raise ValueError("Aucun chiffre à confondre dans ce document")
+
+
+def inventer_une_ligne(rng, document):
+    """Une ligne lue deux fois : le service la répète juste en dessous. Rend le numéro de la ligne inventée."""
+    numero = rng.randrange(len(document["lignes"]))
+    document["lignes"].insert(numero + 1, dict(document["lignes"][numero]))
+    return {"numero_ligne": numero + 2}
+
+
+def effacer_le_total(rng, document):
+    """Le total en bas du ticket est trop pâle : le service le laisse vide."""
+    document["total"] = None
+    return {}
+
+
+ERREURS = {"chiffre mal lu": mal_lire_un_chiffre, "ligne inventée": inventer_une_ligne,
+           "total illisible": effacer_le_total}
+
+
+def creer_lectures(rng, achats, lignes):
+    """{id_achat: réponse du service} pour chaque document photographié, et la liste des erreurs glissées."""
+    photos = achats[achats["source"] == "photo"]
+    par_achat = {id_achat: groupe.to_dict("records") for id_achat, groupe in lignes.groupby("id_achat")}
+    documents = {achat["id_achat"]: lecture_juste(achat, par_achat[achat["id_achat"]])
+                 for achat in photos.to_dict("records")}
+    erreurs = []
+    choisis = rng.sample(sorted(documents), len(ERREURS) * ERREURS_PAR_TYPE)
+    for rang, id_achat in enumerate(choisis):
+        # Les types d'erreur se suivent à tour de rôle : autant de chaque.
+        nom = ERREURS_DE_LECTURE[rang % len(ERREURS_DE_LECTURE)]
+        erreurs.append({"id_achat": id_achat, "erreur": nom, **ERREURS[nom](rng, documents[id_achat])})
+    lectures = {id_achat: reponse_du_service(document) for id_achat, document in documents.items()}
+    return lectures, sorted(erreurs, key=lambda e: e["id_achat"])

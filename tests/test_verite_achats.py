@@ -5,16 +5,34 @@ import random
 import pandas as pd
 import pytest
 
-from retail_analytics import achats, controles_achats, generateur, generateur_achats
+from retail_analytics import achats, controles_achats, generateur, generateur_achats, lecture, rattachement, rayons
 from retail_analytics.catalogue import lister_produits
 
 
 @pytest.fixture(scope="module")
-def jeu(tmp_path_factory):
+def genere(tmp_path_factory):
+    """Le jeu fictif, généré une seule fois pour tous les tests du fichier, et sa vérité terrain."""
     dossier = tmp_path_factory.mktemp("fictif")
-    verite = generateur.generer(dossier, tmp_path_factory.mktemp("exemple"))
+    return dossier, generateur.generer(dossier, tmp_path_factory.mktemp("exemple"))
+
+
+@pytest.fixture(scope="module")
+def jeu(genere):
+    dossier, verite = genere
     documents, lignes = achats.lire_achats(dossier / "achats")
     return verite["achats"], documents, lignes, achats.completer_lignes(documents, lignes)
+
+
+@pytest.fixture(scope="module")
+def lectures(genere):
+    """Les lectures des photos du jeu, rattachées avec la mémoire tirée des achats validés."""
+    dossier, verite = genere
+    documents, lignes = achats.lire_achats(dossier / "achats")
+    lus, lignes_lues, refusees = lecture.achats_depuis_lectures(lecture.lire_lectures(dossier / "achats"))
+    memoire = rattachement.memoriser(pd.DataFrame(columns=rattachement.COLONNES_MEMOIRE), documents, lignes)
+    correspondances = rayons.lire_correspondances(dossier / "correspondances.csv")
+    rattachees = rattachement.rattacher_lignes(lus, lignes_lues, correspondances, memoire)
+    return verite["achats"]["erreurs_de_lecture"], documents, lignes, lus, rattachees, refusees
 
 
 def couts(completes, libelle, debut=None, fin=None):
@@ -98,3 +116,49 @@ def test_le_stock_simule_n_est_jamais_negatif():
                                                        generateur_achats.produits_achetes(produits),
                                                        journees, generateur.DEBUT, generateur.FIN)
     assert min(plus_bas.values()) >= 0
+
+
+# --- Les lectures des photos ---------------------------------------------------
+
+def test_chaque_document_photographie_a_sa_lecture_et_aucune_n_est_refusee(lectures):
+    _, documents, _, lus, _, refusees = lectures
+    assert set(lus["id_achat"]) == set(documents.loc[documents["source"] == "photo", "id_achat"])
+    assert refusees == {}
+
+
+def test_autant_d_erreurs_de_chaque_type(lectures):
+    erreurs = lectures[0]
+    types = pd.Series([e["erreur"] for e in erreurs]).value_counts()
+    assert types.to_dict() == {nom: generateur_achats.ERREURS_PAR_TYPE for nom in generateur_achats.ERREURS_DE_LECTURE}
+
+
+def test_une_lecture_juste_rattachee_redonne_exactement_l_achat_valide(lectures):
+    erreurs, documents, lignes, lus, rattachees, _ = lectures
+    fausses = {e["id_achat"] for e in erreurs}
+    justes = sorted(set(lus["id_achat"]) - fausses)
+    # Tout sauf le statut : la lecture est en brouillon, l'achat de référence est validé.
+    obtenus = lus[lus["id_achat"].isin(justes)].drop(columns="statut").reset_index(drop=True)
+    attendus = documents[documents["id_achat"].isin(justes)].drop(columns="statut").reset_index(drop=True)
+    pd.testing.assert_frame_equal(obtenus, attendus, check_dtype=False)
+    obtenues = rattachees[rattachees["id_achat"].isin(justes)].drop(columns="rattachement").reset_index(drop=True)
+    attendues = lignes[lignes["id_achat"].isin(justes)].reset_index(drop=True)
+    pd.testing.assert_frame_equal(obtenues, attendues, check_dtype=False)
+
+
+def test_chaque_erreur_de_lecture_est_reperee_par_le_bon_controle(lectures):
+    erreurs, _, _, lus, rattachees, _ = lectures
+    controles = controles_achats.controler_achats(lus, rattachees)
+    totaux = set(controles["total des documents"]["id_achat"])
+    calculs = set(zip(controles["calcul des lignes"]["id_achat"], controles["calcul des lignes"]["numero_ligne"]))
+    for erreur in erreurs:
+        if erreur["erreur"] == "chiffre mal lu":
+            assert (erreur["id_achat"], erreur["numero_ligne"]) in calculs, erreur
+        else:
+            # Une ligne inventée fausse la somme ; un total illisible empêche de la vérifier.
+            assert erreur["id_achat"] in totaux, erreur
+
+
+def test_seules_les_lectures_fausses_sont_a_verifier(lectures):
+    erreurs, _, _, lus, rattachees, _ = lectures
+    a_verifier = controles_achats.achats_a_verifier(lus, rattachees)
+    assert set(a_verifier["id_achat"]) == {e["id_achat"] for e in erreurs}

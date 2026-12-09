@@ -43,3 +43,48 @@ def test_un_ticket_ttc_imprime_le_prix_avec_la_tva():
                                                 prix_ttc=1.25), 3, date(2026, 3, 1))
     # 1,25 € TTC, 22 % de marque : coût 92,4 centimes HT, soit 97,5 centimes TTC, imprimés 98.
     assert (ligne["prix_colis"], ligne["montant_ligne"], ligne["reference_fournisseur"]) == (98, 294, None)
+
+
+# Une facture lue sans erreur, au format imposé au service de lecture.
+def document_lu():
+    ligne = {"reference": "G100", "code_barres": None, "libelle": "COLA 33CL", "quantite": 2, "unites_par_colis": 24,
+             "unites_gratuites": 0, "prix_unitaire": 10.80, "remise": 0.0, "montant": 21.60, "taux_tva": 5.5}
+    return {"fournisseur": "Grossiste Exemple", "type_document": "facture", "numero_document": "GR00001",
+            "date_document": "2026-03-03", "prix_en": "HT", "total": 43.20, "remise_globale": 0.0,
+            "lignes": [ligne, {**ligne, "reference": "G200"}]}
+
+
+def test_un_chiffre_mal_lu_change_un_seul_chiffre_par_un_chiffre_ressemblant():
+    document = document_lu()
+    erreur = module.mal_lire_un_chiffre(random.Random(1), document)
+    imprime, lu = str(erreur["imprime"]), str(erreur["lu"])
+    differences = [(a, b) for a, b in zip(imprime, lu) if a != b]
+    assert len(imprime) == len(lu) and len(differences) == 1
+    assert module.CHIFFRES_CONFONDUS[differences[0][0]] == differences[0][1]
+    ligne = document["lignes"][erreur["numero_ligne"] - 1]
+    assert round(ligne[erreur["champ"]] * 100) == erreur["lu"]
+
+
+def test_une_ligne_inventee_repete_la_ligne_du_dessus():
+    document = document_lu()
+    erreur = module.inventer_une_ligne(random.Random(1), document)
+    assert len(document["lignes"]) == 3
+    numero = erreur["numero_ligne"]
+    assert document["lignes"][numero - 1] == document["lignes"][numero - 2]
+
+
+def test_un_total_illisible_est_laisse_vide():
+    document = document_lu()
+    module.effacer_le_total(random.Random(1), document)
+    assert document["total"] is None
+
+
+def test_un_ticket_lu_n_a_pas_de_colisage_imprime():
+    achat = {"fournisseur": "Hyper Exemple", "type_document": "ticket", "numero_document": "HY00001",
+             "date_achat": "2026-03-02", "prix_saisis_en": "TTC", "total_declare": 294, "remise_globale": 0}
+    ligne = dict(module.ligne_imprimee(random.Random(1), produit(rayon="Crèmerie", fournisseur="Hyper Exemple",
+                                                                 libelle="Lait 1L", prix_ttc=1.25), 3, date(2026, 3, 1)))
+    lu = module.lecture_juste(achat, [ligne])
+    assert lu["type_document"] == "ticket"
+    assert lu["lignes"][0]["unites_par_colis"] is None
+    assert (lu["total"], lu["lignes"][0]["prix_unitaire"], lu["lignes"][0]["taux_tva"]) == (2.94, 0.98, 5.5)

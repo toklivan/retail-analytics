@@ -16,6 +16,7 @@ from pathlib import Path
 
 from retail_analytics import generateur_achats
 from retail_analytics.achats import ecrire_achats
+from retail_analytics.lecture import ecrire_lecture
 from retail_analytics.catalogue import SAISONS, code_barres_fictif, lister_produits
 from retail_analytics.tva import ht_depuis_ttc
 
@@ -379,6 +380,11 @@ def generer(dossier_fictif=Path("data/fictif"), dossier_exemple=Path("data/exemp
     achats, lignes_achat = generateur_achats.creer_documents(rng_achats, livraisons)
     ecrire_achats(dossier_fictif / "achats", achats, lignes_achat)
     verite["achats"] = generateur_achats.verite_achats(achats, livraisons)
+    # Les lectures des photos ont leur tirage à elles : les erreurs glissées ne changent pas les achats.
+    lectures, erreurs = generateur_achats.creer_lectures(random.Random(GRAINE + 3), achats, lignes_achat)
+    for id_achat, reponse in lectures.items():
+        ecrire_lecture(dossier_fictif / "achats", id_achat, reponse)
+    verite["achats"]["erreurs_de_lecture"] = erreurs
     texte = json.dumps(verite, indent=2, ensure_ascii=False) + "\n"
     (dossier_fictif / "verite_terrain.json").write_text(texte, encoding="utf-8")
 
@@ -388,4 +394,7 @@ def generer(dossier_fictif=Path("data/fictif"), dossier_exemple=Path("data/exemp
     debut, fin = (jour.isoformat() for jour in SEMAINE_EXEMPLE)
     semaine = achats[achats["date_achat"].between(debut, fin)]
     ecrire_achats(dossier_exemple / "achats", semaine, lignes_achat[lignes_achat["id_achat"].isin(semaine["id_achat"])])
+    for id_achat in semaine["id_achat"]:
+        if id_achat in lectures:
+            ecrire_lecture(dossier_exemple / "achats", id_achat, lectures[id_achat])
     return verite
