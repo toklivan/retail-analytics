@@ -473,7 +473,19 @@ Un comptage au 14/10/2026, avec les pièges d'un vrai comptage : des produits co
 
 **Les achats (v0.6)**
 
-Des fournisseurs inventés, un par forme de document : un grossiste (facture HT, références internes, colisage), un hypermarché (ticket TTC, codes-barres, lignes de remise), une petite cave (facture HT courte), un fournisseur en facture électronique et un fournisseur qui fournit un export CSV. Les livraisons suivent les ventes : le générateur passe commande quand le stock d'un produit baisse, à un coût déduit du prix de vente. Elles ont leur propre tirage au hasard : les ventes ne changent pas.
+Des fournisseurs inventés, un par forme de document, chacun avec ses rayons :
+
+| Fournisseur | Document | Rayons | Livraisons |
+|---|---|---|---|
+| Grossiste Exemple | facture papier HT, références internes, colisage par 6, 12 ou 24 | boissons, épicerie salée et sucrée, hygiène | le mardi |
+| Hyper Exemple | ticket TTC, codes-barres, remises immédiates, bon de fidélité | crèmerie, surgelés, snacking | lundi, mercredi, vendredi |
+| Cave Exemple | facture papier HT courte, colisage | alcools | le jeudi |
+| Fournil Exemple | facture électronique HT | boulangerie | du lundi au samedi |
+| Primeur Exemple | export CSV de l'espace client, HT | fruits et légumes | mardi et vendredi |
+
+Les livraisons suivent les ventes : chaque produit part d'un stock, qui baisse avec les ventes (articles offerts compris) ; un jour de livraison, le générateur commande ce qui passe sous un seuil (quelques jours de vente d'avance plus dix unités en rayon) et remonte le stock pour tenir jusqu'à la livraison suivante. Le coût se déduit du prix de vente HT et d'un taux de marque fixe par rayon. Les achats sont écrits dans `achats/` (`achats.csv`, `lignes_achat.csv`), tous validés : c'est ce qui est réellement imprimé sur les documents. Ils ont leur propre tirage au hasard : les ventes ne changent pas.
+
+Les événements cachés, listés dans la vérité terrain : une hausse de 8 % sur le café moulu au 01/06/2026, une promotion de 15 % sur les chips nature du 06/04 au 26/04/2026, quatre canettes de cola offertes par colis de juin à août, un bon de fidélité de 5 € sur le premier ticket de l'hypermarché de chaque mois, et une livraison du grossiste du 08/09/2026 facturée quatre jours plus tard, donc vendue avant la date de sa facture.
 
 Les tests n'appellent jamais le service de lecture. Pour chaque document, le générateur écrit la réponse que le service aurait rendue, avec des erreurs de lecture typiques (un chiffre mal lu, une ligne inventée, un total illisible). Quelques tickets sont aussi dessinés en image avec matplotlib, pour l'écran de démonstration.
 
@@ -544,3 +556,6 @@ Prix de vente suggéré pour un taux de marque cible : prix HT = coût HT / (1 �
 - Un coût unitaire qui s'écarte de plus de 30 % du dernier achat validé du même produit est signalé à la saisie. Ce seuil fixe vise les erreurs de lecture et de colisage ; il ne remplace pas les alertes de prix de la v0.8.
 - Le rattachement par libellé imprimé ne tolère que les écarts de casse et d'espaces. Un libellé mal lu d'une seule lettre n'est pas reconnu : la ligne reste à rattacher à la main, puis la correction validée entre dans la mémoire.
 - Le colisage habituel est celui de la mémoire pour ce produit chez ce fournisseur. Si le fournisseur livre le même produit en deux colisages (par 6 et par 24), aucun n'est proposé ; une erreur de colisage lue sur le document est repérée par le contrôle des prix inhabituels, pas par le rattachement.
+- Le générateur n'achète pas les touches libres (fruits et légumes en vrac, divers) ni le café à emporter, préparé sur place : leur coût viendra d'achats qui ne se rattachent pas à un produit vendu, à traiter quand ils apparaîtront dans les données réelles.
+- Dans le jeu fictif, le coût d'achat suit un taux de marque fixe par rayon, et chaque produit n'a qu'un fournisseur. Un vrai magasin achète parfois le même produit chez deux fournisseurs, à deux prix.
+- Le générateur n'invente pas encore de pertes (DLC, casse, vol) : le stock simulé ne baisse que par les ventes. Elles arriveront avec la vérité terrain du stock, en v0.7.

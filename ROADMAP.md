@@ -87,7 +87,7 @@ Décisions prises : lecture des images par Mistral, hébergé en Europe ; écran
 - [x] Modèle des achats, coût unitaire réel et contrôles
 - [x] Rattachement des lignes aux produits et mémoire par fournisseur
 - [x] Application locale : les écrans des versions déjà livrées
-- [ ] Achats fictifs : livraisons, colisage, hausses, promotions, gratuités
+- [x] Achats fictifs : livraisons, colisage, hausses, promotions, gratuités
 - [ ] Réponses de lecture enregistrées et adaptateur photo, testés sans réseau
 - [ ] Lecture réelle des photos et des PDF
 - [ ] Écran de validation et saisie manuelle

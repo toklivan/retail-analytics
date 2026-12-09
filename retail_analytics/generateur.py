@@ -14,6 +14,8 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
+from retail_analytics import generateur_achats
+from retail_analytics.achats import ecrire_achats
 from retail_analytics.catalogue import SAISONS, code_barres_fictif, lister_produits
 from retail_analytics.tva import ht_depuis_ttc
 
@@ -370,10 +372,20 @@ def generer(dossier_fictif=Path("data/fictif"), dossier_exemple=Path("data/exemp
     verite = verite_terrain(journees, periodes, inconnus)
     vendus = {l["libelle"] for j in journees for t in j["tickets"] for l in t["lignes"]}
     verite["inventaire"] = verite_inventaire(comptage, pieges, referentiel, inconnus, vendus)
+    # Les achats aussi ont leur propre tirage : ils suivent les ventes sans les modifier.
+    rng_achats = random.Random(GRAINE + 2)
+    livraisons, _ = generateur_achats.simuler_livraisons(rng_achats, generateur_achats.produits_achetes(produits),
+                                                         journees, DEBUT, FIN)
+    achats, lignes_achat = generateur_achats.creer_documents(rng_achats, livraisons)
+    ecrire_achats(dossier_fictif / "achats", achats, lignes_achat)
+    verite["achats"] = generateur_achats.verite_achats(achats, livraisons)
     texte = json.dumps(verite, indent=2, ensure_ascii=False) + "\n"
     (dossier_fictif / "verite_terrain.json").write_text(texte, encoding="utf-8")
 
     ecrire_export(dossier_exemple / "sumup", journees, *SEMAINE_EXEMPLE)
     ecrire_correspondances(dossier_exemple / "correspondances.csv", referentiel, inconnus)
     ecrire_inventaire(dossier_exemple, SEMAINE_EXEMPLE[1], comptage)
+    debut, fin = (jour.isoformat() for jour in SEMAINE_EXEMPLE)
+    semaine = achats[achats["date_achat"].between(debut, fin)]
+    ecrire_achats(dossier_exemple / "achats", semaine, lignes_achat[lignes_achat["id_achat"].isin(semaine["id_achat"])])
     return verite

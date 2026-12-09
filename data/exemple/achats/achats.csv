@@ -1,0 +1,13 @@
+id_achat;type_document;fournisseur;date_achat;numero_document;total_declare;remise_globale;prix_saisis_en;source;statut;photo;empreinte_photo
+2026-06-08-001;facture_electronique;Fournil Exemple;2026-06-08;FO00131;3159;0;HT;facture_electronique;valide;;
+2026-06-08-002;ticket;Hyper Exemple;2026-06-08;HY00068;85590;0;TTC;photo;valide;;
+2026-06-09-001;facture_electronique;Fournil Exemple;2026-06-09;FO00132;444;0;HT;facture_electronique;valide;;
+2026-06-09-002;facture_papier;Grossiste Exemple;2026-06-09;GR00023;136267;0;HT;photo;valide;;
+2026-06-09-003;facture_papier;Primeur Exemple;2026-06-09;PR00046;7420;0;HT;export;valide;;
+2026-06-10-001;facture_electronique;Fournil Exemple;2026-06-10;FO00133;1843;0;HT;facture_electronique;valide;;
+2026-06-10-002;ticket;Hyper Exemple;2026-06-10;HY00069;26783;0;TTC;photo;valide;;
+2026-06-11-001;facture_papier;Cave Exemple;2026-06-11;CA00024;35590;0;HT;photo;valide;;
+2026-06-12-001;facture_electronique;Fournil Exemple;2026-06-12;FO00134;4000;0;HT;facture_electronique;valide;;
+2026-06-12-002;ticket;Hyper Exemple;2026-06-12;HY00070;25487;0;TTC;photo;valide;;
+2026-06-12-003;facture_papier;Primeur Exemple;2026-06-12;PR00047;1701;0;HT;export;valide;;
+2026-06-13-001;facture_electronique;Fournil Exemple;2026-06-13;FO00135;2396;0;HT;facture_electronique;valide;;
