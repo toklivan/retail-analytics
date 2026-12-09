@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from retail_analytics import generateur, indicateurs, inventaire, rayons
-from retail_analytics.__main__ import preparer
+from retail_analytics.chargement import preparer
 
 
 @pytest.fixture(scope="module")

@@ -6,6 +6,3 @@ __pycache__/
 .pytest_cache/
 ventes_propres.csv
 stock-*.csv
-
-# Page d'avancement produite localement et par la CI
-site/

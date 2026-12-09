@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from retail_analytics import inventaire
-from retail_analytics.__main__ import dernier_inventaire
+from retail_analytics.chargement import dernier_inventaire
 from retail_analytics.catalogue import code_barres_fictif
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -130,6 +130,5 @@ def test_prend_l_inventaire_le_plus_recent(tmp_path):
     assert dernier_inventaire(tmp_path).name == "inventaire-2026-10-14.csv"
 
 
-def test_signale_un_dossier_sans_inventaire(tmp_path):
-    with pytest.raises(SystemExit, match="Aucun fichier inventaire"):
-        dernier_inventaire(tmp_path)
+def test_un_dossier_sans_inventaire_n_en_donne_aucun(tmp_path):
+    assert dernier_inventaire(tmp_path) is None

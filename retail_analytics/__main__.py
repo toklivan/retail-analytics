@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from retail_analytics import avancement, comptage, controles, generateur, indicateurs, inventaire, nettoyage, rapport, rayons, sumup
+from retail_analytics import comptage, generateur, indicateurs, inventaire, rapport, rayons
+from retail_analytics.chargement import dernier_inventaire, mois_a_detailler, preparer
 from retail_analytics.affichage import NOMS_MOYENS, date_fr, euros, evolution_fr, mois_fr, nombre, pourcentage
 
 
@@ -13,15 +14,6 @@ def commande_generer(args):
     verite = generateur.generer(Path(args.sortie), Path(args.exemple))
     print(f"Jeu fictif écrit dans {args.sortie} : {verite['nombre_tickets']} tickets, "
           f"{verite['nombre_lignes']} lignes de vente.")
-
-
-def preparer(dossier_export, chemin_correspondances):
-    """Tables nettoyées, ventes catégorisées, et résultats des contrôles, depuis les fichiers."""
-    propres = nettoyage.nettoyer(sumup.lire_export(dossier_export))
-    correspondances = rayons.lire_correspondances(chemin_correspondances)
-    resultats = controles.controler(propres)
-    propres["ventes"] = rayons.rattacher_rayons(propres["ventes"], correspondances)
-    return propres, resultats
 
 
 def afficher_resume(ventes, resultats):
@@ -125,15 +117,6 @@ def afficher_abc(ventes, mois, nombre_affiches=10):
         print(f"    {ligne['classe']}  {libelle:<32}{euros(ligne['ca_ht']):>13}{nombre(ligne['quantite']):>7} vendus")
 
 
-def mois_a_detailler(choisi, complets, tickets):
-    """Le mois demandé, sinon le dernier mois complet, sinon le dernier mois des ventes."""
-    if choisi:
-        return pd.Period(choisi, freq="M")
-    if complets.any():
-        return complets[complets].index.max()
-    return indicateurs.mois_commercial(tickets["journee_commerciale"]).max()
-
-
 def commande_indicateurs(args):
     export = Path(args.export)
     correspondances = Path(args.correspondances or export.parent / "correspondances.csv")
@@ -170,15 +153,6 @@ def commande_rapport(args):
     print(f"Rapport de {mois_fr(mois)} écrit dans {sortie}")
 
 
-def dernier_inventaire(dossier):
-    """Le fichier d'inventaire le plus récent du dossier : la date dans le nom suffit à les trier."""
-    # glob liste les fichiers dont le nom suit le modèle ; * remplace n'importe quelle suite de caractères.
-    fichiers = sorted(dossier.glob("inventaire-*.csv"))
-    if not fichiers:
-        raise SystemExit(f"Aucun fichier inventaire-AAAA-MM-JJ.csv dans {dossier}")
-    return fichiers[-1]
-
-
 def afficher_stock(rattache, date_inventaire):
     print(f"Inventaire du {date_fr(date_inventaire)} : {nombre(rattache['quantite_comptee'].sum())} unités, "
           f"{nombre(len(rattache))} produits.")
@@ -202,6 +176,8 @@ def commande_inventaire(args):
     export = Path(args.export)
     correspondances_chemin = Path(args.correspondances or export.parent / "correspondances.csv")
     chemin = Path(args.inventaire) if args.inventaire else dernier_inventaire(export.parent)
+    if chemin is None:
+        raise SystemExit(f"Aucun fichier inventaire-AAAA-MM-JJ.csv dans {export.parent}")
     propres, _ = preparer(export, correspondances_chemin)
     correspondances = rayons.lire_correspondances(correspondances_chemin)
     lignes = inventaire.lire_inventaire(chemin)
@@ -236,20 +212,6 @@ def commande_compter(args):
     print(f"Comptage enregistré au fur et à mesure dans {chemin}")
     enregistrees = comptage.compter(chemin, libelles)
     print(f"{nombre(enregistrees)} ligne(s) ajoutée(s). Rapprochement avec la commande inventaire.")
-
-
-def commande_avancement(args):
-    versions, etapes = avancement.lire_feuille_de_route(Path(args.feuille_de_route).read_text(encoding="utf-8"))
-    # glob liste les fichiers dont le nom suit le motif : ici, tous les test_*.py du dossier.
-    textes = [chemin.read_text(encoding="utf-8") for chemin in Path(args.tests).glob("test_*.py")]
-    try:
-        page = avancement.construire_page(versions, etapes, avancement.compter_tests(textes), pd.Timestamp.today())
-    except ValueError as erreur:
-        raise SystemExit(f"Page impossible : {erreur}")
-    sortie = Path(args.sortie)
-    sortie.parent.mkdir(parents=True, exist_ok=True)
-    sortie.write_text(page, encoding="utf-8")
-    print(f"Page d'avancement écrite dans {sortie}")
 
 
 def main():
@@ -291,12 +253,6 @@ def main():
     scanner.add_argument("--dossier", default="data/fictif", help="dossier où écrire inventaire-AAAA-MM-JJ.csv")
     scanner.add_argument("--correspondances", help="table libellé;rayon;code_barres (par défaut, dans le dossier)")
     scanner.set_defaults(fonction=commande_compter)
-
-    suivre = commandes.add_parser("avancement", help="produit la page d'avancement à partir de la feuille de route")
-    suivre.add_argument("--feuille-de-route", default="ROADMAP.md")
-    suivre.add_argument("--tests", default="tests", help="dossier des tests")
-    suivre.add_argument("--sortie", default="site/index.html", help="fichier produit, publié tel quel sur GitHub Pages")
-    suivre.set_defaults(fonction=commande_avancement)
 
     args = parseur.parse_args()
     args.fonction(args)

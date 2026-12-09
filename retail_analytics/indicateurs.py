@@ -96,6 +96,14 @@ def mois_complets(periodes):
     return couverts == couverts.index.days_in_month
 
 
+def comparable_au_mois_precedent(ca_par_mois, complets, mois):
+    """Vrai si le mois se compare au précédent : deux mois complets, tous deux avec des ventes.
+
+    `ca_par_mois` est le tableau de `chiffre_affaires`, `complets` celui de `mois_complets`.
+    """
+    return bool(complets.get(mois, False) and complets.get(mois - 1, False)) and (mois - 1) in ca_par_mois.index
+
+
 def ventes_par_rayon(ventes):
     """CA HT et quantités vendues par mois et par rayon ; les ventes sans rayon ont leur ligne.
 

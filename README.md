@@ -4,8 +4,6 @@ Un outil d'analyse et de pilotage pour un commerce d'alimentation de proximité.
 
 **État : en construction.** La phase 1 (v0.1.0 à v0.4.0), consacrée aux ventes, est livrée. La phase 2 a commencé avec l'inventaire (v0.5.0). Ce qui fonctionne déjà est listé dans [État actuel](#état-actuel). Le reste est décrit dans la [feuille de route](ROADMAP.md).
 
-L'avancement, version par version et étape par étape, est publié sur une [page d'avancement](https://toklivan.github.io/retail-analytics/), mise à jour à chaque fusion dans la branche principale.
-
 ## Pourquoi ce projet
 
 J'ai tenu un commerce d'alimentation de proximité pendant une dizaine d'années. La caisse enregistre chaque vente, les factures arrivent chaque semaine, la banque envoie son relevé chaque mois. Les données sont là. Ce qui manque, c'est le temps de les croiser.
@@ -62,6 +60,7 @@ Dernière version livrée : **v0.5.0, l'inventaire**.
 - [x] Référentiel produits : chaque libellé de caisse relié à son rayon et à son code-barres, avec vérification de la clé de contrôle
 - [x] Inventaire : saisie à la scanette dans le terminal, ou lecture d'un fichier de comptage ; lignes fautives écartées et signalées, rayon et réserve additionnés
 - [x] Rapprochement de l'inventaire et des ventes : stock compté par rayon, codes-barres inconnus, produits comptés jamais vendus, produits vendus jamais comptés
+- [x] Application locale, sur le jeu fictif ou sur ses propres données : le mois en chiffres avec ses points à retenir, rayons et classement ABC filtrable par rayon, rythme du magasin, inventaire, fiabilité des données
 - [x] Tests automatisés, dont un test qui vérifie que l'outil retrouve les défauts cachés dans le jeu fictif, et intégration continue
 
 ### Installation
@@ -128,13 +127,13 @@ python -m retail_analytics compter --dossier data/raw
 
 Une scanette USB ou Bluetooth se comporte comme un clavier : chaque scan affiche le libellé du produit, puis la quantité se tape au clavier (Entrée seule pour 1). Chaque ligne est écrite aussitôt dans `inventaire-AAAA-MM-JJ.csv` ; relancer la commande le même jour complète le fichier. Une ligne vide termine la saisie.
 
-Produire la page d'avancement à partir de la feuille de route :
+Ouvrir l'application dans le navigateur :
 
 ```
-python -m retail_analytics avancement
+streamlit run application.py
 ```
 
-La page est écrite dans `site/index.html` et s'ouvre dans un navigateur. C'est la même page que celle publiée en ligne.
+Elle lit le jeu fictif de `data/fictif/` ; un autre dossier de même forme se choisit dans la barre latérale. Les écrans reprennent ce que l'outil sait faire aujourd'hui, et chaque version y ajoute le sien.
 
 Lancer les tests :
 

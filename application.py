@@ -1,0 +1,181 @@
+"""L'application de Retail Analytics : ce que l'outil sait déjà faire, à l'écran.
+
+Lancement, depuis la racine du dépôt :  streamlit run application.py
+
+Streamlit relit ce fichier de haut en bas à chaque clic : chaque `st.` affiche un
+élément (titre, tableau, graphique, liste de choix) et rend la valeur choisie.
+Aucun calcul n'est fait ici : l'application appelle les mêmes fonctions que la
+ligne de commande et le rapport mensuel. Chaque version ajoute son écran.
+"""
+
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from retail_analytics import graphiques, indicateurs, inventaire, rapport, rayons
+from retail_analytics.affichage import NOMS_DES_JOURS, date_fr, euros, evolution_fr, mois_fr, mois_long, nombre, pourcentage
+from retail_analytics.chargement import dernier_inventaire, mois_a_detailler, preparer
+from retail_analytics.graphiques import nom_de_rayon
+
+
+# st.cache_data garde le résultat en mémoire : les exports ne sont relus que si le dossier change,
+# pas à chaque clic.
+@st.cache_data(show_spinner="Lecture des exports de caisse…")
+def charger(dossier):
+    dossier = Path(dossier)
+    return preparer(dossier / "sumup", dossier / "correspondances.csv")
+
+
+def tableau(lignes, colonnes):
+    """Un tableau de textes déjà mis en forme à la française, sans la colonne des numéros de ligne."""
+    st.dataframe(pd.DataFrame(lignes, columns=colonnes), hide_index=True, width="stretch")
+
+
+def ecran_mois(propres, resultats, mois, complets, dossier):
+    st.header(f"Le mois : {mois_long(mois)}")
+    ca = indicateurs.chiffre_affaires(propres["tickets"])
+    comparable = indicateurs.comparable_au_mois_precedent(ca, complets, mois)
+    if not complets.get(mois, False):
+        st.warning("Ce mois est incomplet : les exports ne couvrent pas tous ses jours.")
+    if not comparable:
+        st.info(f"Pas de comparaison avec {mois_fr(mois - 1)} : l'un des deux mois est incomplet ou sans vente.")
+
+    actuels = rapport.chiffres_du_mois(ca.loc[mois])
+    precedents = rapport.chiffres_du_mois(ca.loc[mois - 1]) if comparable else {}
+    # st.columns découpe la largeur en colonnes : une case par chiffre.
+    for case, (nom, valeur) in zip(st.columns(len(actuels)), actuels.items()):
+        mise_en_forme = nombre if nom == "Tickets payants" else euros
+        precedent = precedents.get(nom)
+        variation = None
+        if valeur is not None and precedent is not None:
+            variation = evolution_fr(rapport.evolution(valeur, precedent))
+        # st.metric affiche un chiffre et, en dessous, sa variation en vert ou en rouge.
+        case.metric(nom, "-" if valeur is None else mise_en_forme(valeur), variation)
+
+    comparaison = indicateurs.comparer_au_mois_precedent(indicateurs.ventes_par_rayon(propres["ventes"]), mois)
+    par_produit = indicateurs.ventes_par_produit(propres["ventes"], mois)
+    st.subheader("À retenir")
+    st.markdown("\n".join(f"- {point}" for point in
+                          rapport.points_a_retenir(comparaison, par_produit, mois, comparable)))
+    st.pyplot(graphiques.evolution_ca(ca, complets, mois))
+    st.caption("Le mois choisi est en foncé. Un mois hachuré est incomplet.")
+
+
+def ecran_rayons_produits(propres, resultats, mois, complets, dossier):
+    st.header(f"Rayons et produits : {mois_long(mois)}")
+    comparaison = indicateurs.comparer_au_mois_precedent(indicateurs.ventes_par_rayon(propres["ventes"]), mois)
+    st.pyplot(graphiques.rayons(comparaison, mois))
+    tableau([[nom_de_rayon(ligne.Index), euros(ligne.actuel), euros(ligne.precedent), evolution_fr(ligne.evolution)]
+             for ligne in comparaison.itertuples()],
+            ["Rayon", f"CA HT {mois_fr(mois)}", f"CA HT {mois_fr(mois - 1)}", "Évolution"])
+
+    st.subheader("Classement ABC des produits")
+    st.caption("Classe A : les produits qui font ensemble 80 % du CA HT. Classe B : les 15 % suivants. "
+               "Classe C : les 5 % restants.")
+    par_produit = indicateurs.classement_abc(indicateurs.ventes_par_produit(propres["ventes"], mois))
+    noms = sorted(par_produit["rayon"].dropna().unique())
+    rayon = st.selectbox("Rayon", ["Tous les rayons", *noms])
+    if rayon != "Tous les rayons":
+        par_produit = par_produit[par_produit["rayon"] == rayon]
+    tableau([[ligne.Index, nom_de_rayon(ligne.rayon), euros(ligne.ca_ht), nombre(ligne.quantite),
+              pourcentage(ligne.part), ligne.classe] for ligne in par_produit.itertuples()],
+            ["Produit", "Rayon", "CA HT", "Vendus", "Part du CA", "Classe"])
+
+
+def ecran_rythme(propres, resultats, mois, complets, dossier):
+    st.header(f"Rythme du magasin : {mois_long(mois)}")
+    tickets, paiements, journees = propres["tickets"], propres["paiements"], propres["journees"]
+    par_jour = indicateurs.rythme_par_jour(tickets, paiements, journees, mois)
+    par_heure = indicateurs.rythme_par_heure(tickets, paiements, journees, mois)
+    st.markdown("\n".join(f"- {phrase}" for phrase in rapport.phrases_rythme(par_jour, par_heure)))
+    st.pyplot(graphiques.carte_de_chaleur(indicateurs.ca_jour_heure(tickets, paiements, journees, mois)))
+    st.caption("Chaque case donne ce que rapporte en moyenne cette heure-là, ce jour-là. "
+               "Une ligne blanche est un jour où le magasin n'a pas ouvert.")
+    tableau([[NOMS_DES_JOURS[jour].capitalize(), nombre(ligne.jours_ouverts), rapport.euros_ou_tiret(ligne.ca_ht_par_jour),
+              rapport.euros_ou_tiret(ligne.panier_moyen_magasin)]
+             for jour, ligne in zip(par_jour.index, par_jour.itertuples())],
+            ["Jour", "Jours ouverts", "CA HT moyen", "Panier moyen magasin TTC"])
+
+
+def ecran_inventaire(propres, resultats, mois, complets, dossier):
+    st.header("Inventaire")
+    chemin = dernier_inventaire(dossier)
+    if chemin is None:
+        st.info("Aucun inventaire dans ce dossier. Un comptage se saisit avec la commande "
+                "`python -m retail_analytics compter`.")
+        return
+    correspondances = rayons.lire_correspondances(dossier / "correspondances.csv")
+    lignes = inventaire.lire_inventaire(chemin)
+    date_inventaire = lignes["date_inventaire"].iloc[0]
+    stock = inventaire.stock_compte(lignes)
+    rattache = inventaire.stock_rattache(stock, correspondances)
+    ventes = inventaire.ventes_jusqu_a(propres["ventes"], date_inventaire)
+    st.caption(f"Dernier comptage : {date_fr(date_inventaire)}. Cet écran ne dépend pas du mois choisi.")
+
+    gauche, droite = st.columns(2)
+    gauche.metric("Unités comptées", nombre(rattache["quantite_comptee"].sum()))
+    droite.metric("Produits comptés", nombre(len(rattache)))
+    # dropna=False garde la ligne des codes inconnus, dont le rayon est vide.
+    par_rayon = rattache.groupby("rayon", dropna=False)["quantite_comptee"].agg(["count", "sum"])
+    tableau([[nom_de_rayon(rayon), nombre(ligne["count"]), nombre(ligne["sum"])] for rayon, ligne in par_rayon.iterrows()],
+            ["Rayon", "Produits", "Unités"])
+
+    # st.expander replie une liste sous son titre : on l'ouvre d'un clic.
+    a_traiter = [
+        ("Codes-barres inconnus du référentiel", inventaire.codes_inconnus(rattache)),
+        ("Comptés mais jamais vendus", inventaire.comptes_jamais_vendus(rattache, ventes, correspondances)),
+        ("Vendus mais jamais comptés", inventaire.vendus_jamais_comptes(ventes, correspondances, stock)),
+        ("Lignes de comptage écartées", inventaire.lignes_rejetees(lignes)),
+    ]
+    for titre, liste in a_traiter:
+        with st.expander(f"{titre} ({nombre(len(liste))})"):
+            st.dataframe(liste, hide_index=True, width="stretch")
+
+
+def ecran_fiabilite(propres, resultats, mois, complets, dossier):
+    st.header("Fiabilité des données")
+    ventes_du_mois = propres["ventes"][indicateurs.mois_commercial(propres["ventes"]["journee_commerciale"]) == mois]
+    st.metric(f"Part du CA HT non rattachée à un rayon, {mois_fr(mois)}",
+              pourcentage(rayons.part_ca_non_rattachee(ventes_du_mois)))
+    inconnus = rayons.libelles_inconnus(ventes_du_mois)
+    if not inconnus.empty:
+        st.write("Libellés absents de la table de correspondance, à y ajouter :")
+        tableau([[libelle, nombre(ligne["nombre_lignes"]), euros(ligne["ca_ht"])] for libelle, ligne in inconnus.iterrows()],
+                ["Libellé", "Lignes de vente", "CA HT"])
+    st.subheader("Contrôles entre les rapports de la caisse")
+    tableau([[nom, "OK" if ecarts.empty else f"{nombre(len(ecarts))} écart(s)"] for nom, ecarts in resultats.items()],
+            ["Contrôle", "Résultat"])
+
+
+# Chaque écran reçoit les mêmes données, même s'il n'en utilise qu'une partie.
+ECRANS = {
+    "Le mois": ecran_mois,
+    "Rayons et produits": ecran_rayons_produits,
+    "Rythme du magasin": ecran_rythme,
+    "Inventaire": ecran_inventaire,
+    "Fiabilité des données": ecran_fiabilite,
+}
+
+st.set_page_config(page_title="Retail Analytics", layout="wide")
+st.sidebar.title("Retail Analytics")
+dossier = Path(st.sidebar.text_input("Dossier des données", "data/fictif"))
+if not (dossier / "sumup").is_dir():
+    st.info(f"Aucun export de caisse dans {dossier / 'sumup'}. "
+            "Le jeu fictif se génère avec la commande `python -m retail_analytics generer`.")
+    # st.stop arrête l'affichage ici, sans erreur.
+    st.stop()
+
+propres, resultats = charger(str(dossier))
+complets = indicateurs.mois_complets(propres["periodes"])
+ca = indicateurs.chiffre_affaires(propres["tickets"])
+# Du plus récent au plus ancien ; les tickets sans journée connue n'ont pas de mois.
+liste_mois = sorted((m for m in ca.index if pd.notna(m)), reverse=True)
+defaut = mois_a_detailler(None, complets, propres["tickets"])
+mois = st.sidebar.selectbox("Mois", liste_mois, index=liste_mois.index(defaut), format_func=mois_long)
+ecran = st.sidebar.radio("Écran", list(ECRANS))
+st.sidebar.caption("Chaque version de l'outil ajoute son écran. La suite est décrite dans ROADMAP.md.")
+
+if any(not ecarts.empty for ecarts in resultats.values()):
+    st.sidebar.warning("Des contrôles signalent un écart : voir « Fiabilité des données ».")
+ECRANS[ecran](propres, resultats, mois, complets, dossier)
