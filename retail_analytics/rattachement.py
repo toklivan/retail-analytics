@@ -117,6 +117,9 @@ def rattacher_lignes(achats, lignes, correspondances, memoire):
     déjà rattachée, code-barres, référence, libellé imprimé ; vide si elle reste à rattacher.
     Le colisage habituel ne complète qu'une ligne qui n'en a pas : celui lu sur le document l'emporte.
     """
+    if lignes.empty:
+        # Rien à rattacher ; sans ce cas, les jointures plus bas comparent des colonnes vides de types différents.
+        return lignes.assign(rattachement=pd.Series(dtype="string"))
     fournisseurs = lignes["id_achat"].map(achats.set_index("id_achat")["fournisseur"])
     cles = lignes.assign(fournisseur=fournisseurs, cle=lignes["libelle_document"].map(normaliser))
     memoire_cles = memoire.assign(cle=memoire["libelle_document"].map(normaliser))
