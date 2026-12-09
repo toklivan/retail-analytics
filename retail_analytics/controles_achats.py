@@ -24,6 +24,19 @@ def ecarts_de_total(achats, lignes):
     return resultat[differe.fillna(True)]
 
 
+def calculs_de_ligne(lignes):
+    """Lignes dont le nombre de colis multiplié par le prix du colis ne donne pas le montant imprimé.
+
+    Sur un document juste, la multiplication tombe au centime. Un écart trahit le plus souvent un
+    chiffre mal lu sur le prix, la quantité ou le montant. Une ligne à qui il manque une de ces trois
+    valeurs n'est pas jugée ici : elle est déjà signalée comme incomplète, ou n'a pas de prix imprimé.
+    """
+    calcule = lignes["quantite_colis"] * lignes["prix_colis"]
+    differe = (calcule != lignes["montant_ligne"]).fillna(False)
+    return lignes.assign(montant_calcule=calcule)[differe][["id_achat", "numero_ligne", "libelle_document",
+                                                            "montant_ligne", "montant_calcule"]]
+
+
 def lignes_incompletes(lignes):
     """Lignes qu'on ne peut pas transformer en lot, avec la première raison trouvée."""
     raisons = pd.Series(pd.NA, index=lignes.index, dtype="string")
@@ -84,7 +97,19 @@ def controler_achats(achats, lignes):
     """Tous les contrôles : {nom du contrôle: tableau de ce qui ne va pas}."""
     return {
         "total des documents": ecarts_de_total(achats, lignes),
+        "calcul des lignes": calculs_de_ligne(lignes),
         "lignes incomplètes": lignes_incompletes(lignes),
         "prix inhabituels": prix_inhabituels(achats, lignes),
         "documents en double": doublons(achats),
     }
+
+
+def achats_a_verifier(achats, lignes):
+    """Les achats signalés par au moins un contrôle, avec le nom des contrôles qui les signalent."""
+    signales = {}
+    for nom, ecarts in controler_achats(achats, lignes).items():
+        for id_achat in ecarts["id_achat"].unique():
+            # setdefault crée la liste vide au premier contrôle qui signale cet achat.
+            signales.setdefault(id_achat, []).append(nom)
+    return pd.DataFrame({"id_achat": list(signales), "controles": [", ".join(noms) for noms in signales.values()]},
+                        columns=["id_achat", "controles"])

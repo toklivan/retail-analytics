@@ -1,0 +1,5 @@
+{
+  "model": "lecture-fictive",
+  "pages": [],
+  "document_annotation": "{\"fournisseur\": \"Cave Exemple\", \"type_document\": \"facture\", \"numero_document\": \"CA00024\", \"date_document\": \"2026-06-11\", \"prix_en\": \"HT\", \"total\": 355.9, \"remise_globale\": 0.0, \"lignes\": [{\"reference\": \"C10133\", \"code_barres\": null, \"libelle\": \"BIERE BLANCHE 33CL\", \"quantite\": 2, \"unites_par_colis\": 12, \"unites_gratuites\": 0, \"prix_unitaire\": 14.3, \"remise\": 0.0, \"montant\": 28.6, \"taux_tva\": 20.0}, {\"reference\": \"C10175\", \"code_barres\": null, \"libelle\": \"RHUM BLANC 70CL\", \"quantite\": 2, \"unites_par_colis\": 6, \"unites_gratuites\": 0, \"prix_unitaire\": 56.88, \"remise\": 0.0, \"montant\": 113.76, \"taux_tva\": 20.0}, {\"reference\": \"C10189\", \"code_barres\": null, \"libelle\": \"WHISKY 70CL\", \"quantite\": 3, \"unites_par_colis\": 6, \"unites_gratuites\": 0, \"prix_unitaire\": 71.18, \"remise\": 0.0, \"montant\": 213.54, \"taux_tva\": 20.0}]}"
+}

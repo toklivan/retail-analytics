@@ -13,7 +13,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from retail_analytics import achats, controles_achats, graphiques, indicateurs, inventaire, rapport, rayons
+from retail_analytics import (achats, controles_achats, graphiques, indicateurs, inventaire, lecture, rapport,
+                              rattachement, rayons)
 from retail_analytics.affichage import NOMS_DES_JOURS, NOMS_DOCUMENTS, date_fr, euros, evolution_fr, mois_fr, mois_long, nombre, pourcentage
 from retail_analytics.chargement import dernier_inventaire, mois_a_detailler, preparer
 from retail_analytics.graphiques import nom_de_rayon
@@ -25,6 +26,20 @@ from retail_analytics.graphiques import nom_de_rayon
 def charger(dossier):
     dossier = Path(dossier)
     return preparer(dossier / "sumup", dossier / "correspondances.csv")
+
+
+@st.cache_data(show_spinner="Lecture des réponses du service de lecture…")
+def charger_lectures(dossier):
+    """Les lectures des photos en brouillon, rattachées aux produits, et les lectures refusées.
+
+    La mémoire des rattachements est tirée des achats validés du dossier.
+    """
+    dossier = Path(dossier)
+    lus, lignes_lues, refusees = lecture.achats_depuis_lectures(lecture.lire_lectures(dossier / "achats"))
+    documents, lignes = achats.lire_achats(dossier / "achats")
+    memoire = rattachement.memoriser(pd.DataFrame(columns=rattachement.COLONNES_MEMOIRE), documents, lignes)
+    correspondances = rayons.lire_correspondances(dossier / "correspondances.csv")
+    return lus, rattachement.rattacher_lignes(lus, lignes_lues, correspondances, memoire), refusees
 
 
 def tableau(lignes, colonnes):
@@ -191,10 +206,68 @@ def ecran_achats(propres, resultats, mois, complets, dossier):
                 ["Libellé imprimé", "Produit", "Colis", "Unités par colis", "Gratuites", "Prix du colis",
                  "Remise", "Montant HT", "Coût unitaire HT"])
 
+        afficher_lecture(dossier, choisi)
+
     st.subheader("Contrôles des achats")
     tableau([[nom, "OK" if ecarts.empty else f"{nombre(len(ecarts))} à vérifier"]
              for nom, ecarts in controles_achats.controler_achats(documents, lignes).items()],
             ["Contrôle", "Résultat"])
+    afficher_lectures_du_mois(dossier, mois)
+
+
+def afficher_lecture(dossier, id_achat):
+    """Ce que le service a lu sur la photo du document, ligne par ligne, avec ce que les contrôles en disent."""
+    lus, lignes_lues, _ = charger_lectures(str(dossier))
+    if id_achat not in set(lus["id_achat"]):
+        return
+    document, lignes = lus[lus["id_achat"] == id_achat], lignes_lues[lignes_lues["id_achat"] == id_achat]
+    controles = controles_achats.controler_achats(document, lignes)
+    # Pour chaque ligne, les contrôles qui la signalent ; le total, lui, concerne tout le document.
+    par_ligne = {}
+    for nom, ecarts in controles.items():
+        if "numero_ligne" in ecarts.columns:
+            for numero in ecarts["numero_ligne"]:
+                par_ligne.setdefault(numero, []).append(nom)
+    with st.expander("Ce que la lecture de la photo a proposé"):
+        total = controles["total des documents"]
+        if total.empty:
+            st.success("La somme des lignes lues tombe sur le total lu.")
+        elif total["total_declare"].isna().all():
+            st.warning("Total illisible : rien ne permet de vérifier la somme des lignes.")
+        else:
+            st.warning(f"La somme des lignes lues fait {euros(int(total['total_calcule'].iloc[0]))}, "
+                       f"le total lu {euros(int(total['total_declare'].iloc[0]))}.")
+        tableau([[nombre(l.numero_ligne), l.libelle_document, "à rattacher" if pd.isna(l.libelle) else l.libelle,
+                  rapport.euros_ou_tiret(l.prix_colis), "-" if pd.isna(l.quantite_colis) else nombre(l.quantite_colis),
+                  rapport.euros_ou_tiret(l.montant_ligne), ", ".join(par_ligne.get(l.numero_ligne, [])) or "OK"]
+                 for l in lignes.itertuples()],
+                ["Ligne", "Libellé lu", "Produit", "Prix lu", "Quantité lue", "Montant lu", "Contrôles"])
+
+
+def afficher_lectures_du_mois(dossier, mois):
+    """Les lectures des photos du mois : combien, et lesquelles demandent une vérification."""
+    st.subheader("Lectures des photos")
+    lus, lignes_lues, refusees = charger_lectures(str(dossier))
+    if lus.empty and not refusees:
+        st.info(f"Aucune lecture enregistrée dans {dossier / 'achats' / lecture.DOSSIER_LECTURES}.")
+        return
+    st.caption("Ce que le service de lecture a rendu pour chaque photo, avant validation. "
+               "Rien n'entre dans les achats sans être vérifié.")
+    for id_achat, raison in refusees.items():
+        st.error(f"{id_achat} : {raison}")
+    # Une lecture sans date lisible est montrée chaque mois : elle ne doit pas passer inaperçue.
+    du_mois = lus[(lus["date_achat"].dt.to_period("M") == mois) | lus["date_achat"].isna()]
+    lignes_du_mois = lignes_lues[lignes_lues["id_achat"].isin(du_mois["id_achat"])]
+    a_verifier = controles_achats.achats_a_verifier(du_mois, lignes_du_mois).set_index("id_achat")["controles"]
+    a_rattacher = rattachement.lignes_a_rattacher(lignes_du_mois)["id_achat"].value_counts()
+
+    lues_case, verifier_case = st.columns(2)
+    lues_case.metric("Photos lues", nombre(len(du_mois)))
+    verifier_case.metric("À vérifier", nombre(len(a_verifier)))
+    tableau([["-" if pd.isna(d.date_achat) else date_fr(d.date_achat), d.fournisseur, d.numero_document,
+              nombre(int(a_rattacher.get(d.id_achat, 0))), a_verifier.get(d.id_achat, "OK")]
+             for d in du_mois.itertuples()],
+            ["Date lue", "Fournisseur lu", "Numéro lu", "Lignes à rattacher", "Contrôles"])
 
 
 # Chaque écran reçoit les mêmes données, même s'il n'en utilise qu'une partie.

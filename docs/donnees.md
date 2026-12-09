@@ -405,6 +405,8 @@ Le modèle de langage peut se tromper de façon plausible : lire un 8 pour un 3,
 
 Chaque correction enrichit les correspondances : avec le temps, il y a de moins en moins à corriger.
 
+**Le format imposé.** On ne demande pas au service un texte libre : on lui impose un format, décrit dans `lecture.py` (`SCHEMA_LECTURE`). Pour le document : fournisseur, facture ou ticket, numéro, date, prix HT ou TTC, total et remise globale. Pour chaque ligne : référence, code-barres, libellé, quantité, unités par colis, unités gratuites, prix unitaire, remise, montant et taux de TVA. Les montants sont en euros, tels qu'imprimés, et une valeur illisible vaut `null`. La réponse brute du service est enregistrée telle quelle dans `lectures/<id_achat>.json` : on peut toujours revoir ce qu'il a vraiment rendu. L'adaptateur (`lecture.py`) la transforme en un achat en brouillon, aux formats des tables `achats` et `lignes_achat`. Il ne devine rien : une valeur illisible reste vide et les contrôles la signalent. Une réponse dont la forme même est fausse est refusée avec un message clair, sans bloquer les autres.
+
 ### Ce que la photo impose
 
 - **Un service externe.** Les modèles capables de lire ces images tournent chez un prestataire. Chaque document est envoyé à ce service : des données commerciales sortent du poste. C'est un choix à faire en connaissance de cause, avec le prestataire, son coût par document et sa politique de conservation des données. Une solution entièrement locale (reconnaissance de caractères libre) existe mais lit beaucoup moins bien.
@@ -438,6 +440,7 @@ Limites à connaître :
 
 Quelle que soit la voie d'entrée :
 - **le document doit tomber juste** : la somme des lignes est égale au total du document, et la TVA est cohérente ; sinon l'achat reste en brouillon ;
+- **chaque ligne doit tomber juste** : la quantité multipliée par le prix donne le montant imprimé, au centime ; c'est ce qui trahit un chiffre mal lu sur un prix, même quand le total tombe juste ;
 - **un document n'entre qu'une fois** : le couple fournisseur et numéro de document est unique ; une photo déjà importée est reconnue ; un achat sans justificatif de même fournisseur, même date et même montant est signalé comme doublon possible ;
 - **une ligne non reconnue n'est jamais devinée** : elle reste à rattacher à la main ;
 - **la première facture d'un nouveau fournisseur** est toujours vérifiée en entier ;
@@ -487,7 +490,7 @@ Les livraisons suivent les ventes : chaque produit part d'un stock, qui baisse a
 
 Les événements cachés, listés dans la vérité terrain : une hausse de 8 % sur le café moulu au 01/06/2026, une promotion de 15 % sur les chips nature du 06/04 au 26/04/2026, quatre canettes de cola offertes par colis de juin à août, un bon de fidélité de 5 € sur le premier ticket de l'hypermarché de chaque mois, et une livraison du grossiste du 08/09/2026 facturée quatre jours plus tard, donc vendue avant la date de sa facture.
 
-Les tests n'appellent jamais le service de lecture. Pour chaque document, le générateur écrit la réponse que le service aurait rendue, avec des erreurs de lecture typiques (un chiffre mal lu, une ligne inventée, un total illisible). Quelques tickets sont aussi dessinés en image avec matplotlib, pour l'écran de démonstration.
+Les tests n'appellent jamais le service de lecture. Pour chaque document photographié (grossiste, hypermarché, cave), le générateur écrit dans `achats/lectures/` la réponse que le service aurait rendue, de la même forme que celle de Mistral. Douze d'entre elles contiennent une erreur typique, quatre de chaque sorte : un chiffre confondu avec un chiffre ressemblant dans un prix ou un montant (un 8 lu 3), une ligne lue deux fois, un total illisible. Elles ont leur propre tirage au hasard et sont listées dans la vérité terrain. Les tests vérifient qu'une lecture juste, une fois rattachée, redonne exactement l'achat validé, et que chaque erreur est repérée par le bon contrôle, sans fausse alerte. Quelques tickets sont aussi dessinés en image avec matplotlib, pour l'écran de démonstration.
 
 **Une vérité terrain**
 
@@ -558,4 +561,8 @@ Prix de vente suggéré pour un taux de marque cible : prix HT = coût HT / (1 �
 - Le colisage habituel est celui de la mémoire pour ce produit chez ce fournisseur. Si le fournisseur livre le même produit en deux colisages (par 6 et par 24), aucun n'est proposé ; une erreur de colisage lue sur le document est repérée par le contrôle des prix inhabituels, pas par le rattachement.
 - Le générateur n'achète pas les touches libres (fruits et légumes en vrac, divers) ni le café à emporter, préparé sur place : leur coût viendra d'achats qui ne se rattachent pas à un produit vendu, à traiter quand ils apparaîtront dans les données réelles.
 - Dans le jeu fictif, le coût d'achat suit un taux de marque fixe par rayon, et chaque produit n'a qu'un fournisseur. Un vrai magasin achète parfois le même produit chez deux fournisseurs, à deux prix.
+- Le fournisseur d'une photo est gardé tel que le service l'a lu. Il n'est pas encore ramené à un fournisseur connu : un même grossiste peut être lu sous deux noms, et la mémoire des rattachements ne le reconnaît alors pas. L'écran de validation le fera choisir.
+- Une quantité décimale lue sur une photo (un poids en kilos) reste vide : le modèle des achats ne compte que des colis ou des unités entières. Les achats au poids seront à traiter quand ils apparaîtront dans les données réelles.
+- Les contrôles d'une lecture portent sur la lecture seule. Le contrôle des prix inhabituels, qui compare au dernier achat validé, ne s'appliquera aux lectures qu'avec l'écran de validation.
+- La forme exacte de la réponse de Mistral (le document rempli dans `document_annotation`, sous forme de texte JSON) est reprise de sa documentation. Elle sera vérifiée sur un vrai appel ; si elle diffère, seule la fonction `lecture.annotation` change.
 - Le générateur n'invente pas encore de pertes (DLC, casse, vol) : le stock simulé ne baisse que par les ventes. Elles arriveront avec la vérité terrain du stock, en v0.7.

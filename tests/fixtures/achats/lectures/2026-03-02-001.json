@@ -1,0 +1,19 @@
+{
+  "model": "lecture-fictive",
+  "pages": [],
+  "document_annotation": {
+    "fournisseur": "Grossiste Test",
+    "type_document": "facture",
+    "numero_document": "F001",
+    "date_document": "2026-03-02",
+    "prix_en": "HT",
+    "total": 37.92,
+    "remise_globale": 0,
+    "lignes": [
+      {"reference": "G100", "code_barres": null, "libelle": "COLA 33CL", "quantite": 2, "unites_par_colis": 24,
+       "unites_gratuites": 0, "prix_unitaire": 10.30, "remise": 0, "montant": 21.60, "taux_tva": 5.5},
+      {"reference": "G200", "code_barres": null, "libelle": "CHIPS NATURE 150G", "quantite": 1, "unites_par_colis": 12,
+       "unites_gratuites": null, "prix_unitaire": 16.32, "remise": null, "montant": 16.32, "taux_tva": 5.5}
+    ]
+  }
+}
