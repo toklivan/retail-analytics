@@ -1,0 +1,3 @@
+id_achat;type_document;fournisseur;date_achat;numero_document;total_declare;remise_globale;prix_saisis_en;source;statut;photo;empreinte_photo
+2026-03-02-001;facture_papier;Grossiste Test;2026-03-02;F001;3792;0;HT;photo;valide;;
+2026-03-03-001;ticket;Hyper Test;2026-03-03;T001;1050;100;TTC;photo;valide;;
