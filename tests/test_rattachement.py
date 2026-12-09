@@ -163,3 +163,13 @@ def test_refuse_une_entree_sans_reference_ni_libelle_imprime():
     memoire = faire_memoire(dict(fournisseur="Grossiste Exemple", libelle="Cola 33cl"))
     with pytest.raises(ValueError, match="sans référence ni libellé"):
         module.valider_memoire(memoire, CORRESPONDANCES)
+
+
+def test_aucune_lecture_et_aucune_memoire_ne_plantent_pas():
+    # Un dossier dont aucun achat n'est validé et qui n'a aucune lecture : tout est vide.
+    from retail_analytics.lecture import achats_depuis_lectures
+    lus, lignes, _ = achats_depuis_lectures({})
+    memoire = pd.DataFrame(columns=module.COLONNES_MEMOIRE)
+    resultat = module.rattacher_lignes(lus, lignes, CORRESPONDANCES, memoire)
+    assert resultat.empty
+    assert "rattachement" in resultat.columns
