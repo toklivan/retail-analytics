@@ -42,13 +42,27 @@ def test_l_ecran_des_achats_montre_les_documents_du_mois_et_les_controles():
     assert not application.exception
     # Facture : 21,60 + 16,32 = 37,92 € HT. Ticket : le lait (6,00 € TTC) porte seul le bon de 1 €,
     # puisque le beurre n'a pas de montant : 5,00 € TTC, soit 4,74 € HT. Total : 42,66 €.
-    assert [m.value for m in application.metric] == ["2", "42,66 €", "4"]
+    assert [m.value for m in application.metric][:3] == ["2", "42,66 €", "4"]
     # La ligne sans montant n'est pas devinée : son montant et son coût s'affichent « - ».
     application.selectbox[0].set_value("2026-03-03-001").run()
     detail = application.dataframe[1].value
     assert list(detail["Montant HT"]) == ["4,74 €", "-"]
     controles = application.dataframe[2].value
     assert controles.set_index("Contrôle").loc["total des documents", "Résultat"] == "1 à vérifier"
+
+
+def test_l_ecran_des_achats_montre_la_lecture_de_la_photo_et_son_erreur():
+    application = lancer(FIXTURES)
+    application.sidebar.radio[0].set_value("Achats").run()
+    # Une photo lue en mars 2026, à vérifier : le prix du cola est lu 10,30 € au lieu de 10,80 €.
+    assert [m.value for m in application.metric][3:] == ["1", "1"]
+    application.selectbox[0].set_value("2026-03-02-001").run()
+    assert not application.exception
+    lue = application.dataframe[2].value
+    assert list(lue["Prix lu"]) == ["10,30 €", "16,32 €"]
+    assert list(lue["Contrôles"]) == ["calcul des lignes", "OK"]
+    # Le total, lui, tombe juste : seule la multiplication de la ligne trahit l'erreur.
+    assert "tombe sur le total" in application.success[0].value
 
 
 def test_un_dossier_sans_achats_le_dit(tmp_path):
