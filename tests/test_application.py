@@ -28,7 +28,7 @@ def test_un_dossier_sans_export_affiche_comment_generer_le_jeu_fictif(tmp_path):
 
 
 @pytest.mark.parametrize("ecran", ["Le mois", "Rayons et produits", "Rythme du magasin", "Inventaire",
-                                   "Fiabilité des données", "Achats"])
+                                   "Fiabilité des données", "Achats", "Envoyer un achat"])
 def test_chaque_ecran_s_affiche_sans_erreur(ecran):
     application = lancer(FIXTURES)
     application.sidebar.radio[0].set_value(ecran).run()
@@ -72,3 +72,38 @@ def test_un_dossier_sans_achats_le_dit(tmp_path):
     application.sidebar.radio[0].set_value("Achats").run()
     assert not application.exception
     assert "Aucun achat" in application.info[0].value
+
+
+def dossier_de_travail(tmp_path):
+    """Un dossier de données hors du dépôt, avec les exports et la table de correspondance des tests."""
+    (tmp_path / "sumup").symlink_to(FIXTURES / "sumup")
+    (tmp_path / "correspondances.csv").symlink_to(FIXTURES / "correspondances.csv")
+    return tmp_path
+
+
+def test_on_n_importe_aucun_document_dans_un_dossier_publie():
+    application = lancer(FIXTURES)
+    application.sidebar.radio[0].set_value("Envoyer un achat").run()
+    assert not application.exception
+    assert "publié avec le code" in application.warning[0].value
+
+
+def test_l_envoi_propose_de_choisir_une_photo_ou_un_pdf(tmp_path):
+    application = lancer(dossier_de_travail(tmp_path))
+    application.sidebar.radio[0].set_value("Envoyer un achat").run()
+    assert not application.exception
+    assert not application.warning
+    assert any("iPad" in legende.value for legende in application.caption)
+
+
+def test_un_brouillon_n_est_pas_compte_dans_les_achats_du_mois(tmp_path):
+    from retail_analytics import achats as module_achats
+    from tests.test_achats import GROSSISTE, LIGNES_GROSSISTE, faire_achats, faire_lignes
+    dossier = dossier_de_travail(tmp_path)
+    module_achats.ecrire_achats(dossier / "achats", faire_achats({**GROSSISTE, "statut": "brouillon"}),
+                                faire_lignes(*LIGNES_GROSSISTE))
+    application = lancer(dossier)
+    application.sidebar.radio[0].set_value("Achats").run()
+    assert not application.exception
+    assert "1 achat(s) en brouillon" in application.info[0].value
+    assert [m.value for m in application.metric][:2] == ["0", "0,00 €"]

@@ -13,11 +13,16 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from retail_analytics import (achats, controles_achats, graphiques, indicateurs, inventaire, lecture, rapport,
-                              rattachement, rayons)
+from mistralai.client.errors import MistralError
+
+from retail_analytics import (achats, controles_achats, graphiques, importation, indicateurs, inventaire, lecture,
+                              mistral, rapport, rattachement, rayons)
 from retail_analytics.affichage import NOMS_DES_JOURS, NOMS_DOCUMENTS, date_fr, euros, evolution_fr, mois_fr, mois_long, nombre, pourcentage
 from retail_analytics.chargement import dernier_inventaire, mois_a_detailler, preparer
 from retail_analytics.graphiques import nom_de_rayon
+
+# Dossiers suivis par Git : un vrai document ne doit jamais y être importé.
+DOSSIERS_VERSIONNES = [Path("data/exemple"), Path("tests/fixtures")]
 
 
 # st.cache_data garde le résultat en mémoire : les exports ne sont relus que si le dossier change,
@@ -170,8 +175,13 @@ def ecran_achats(propres, resultats, mois, complets, dossier):
         st.info(f"Aucun achat dans {dossier / 'achats'}.")
         return
     completes = achats.completer_lignes(documents, lignes)
+    # Un brouillon n'est pas encore vérifié : il ne compte pas dans les achats du mois.
+    brouillons = documents[documents["statut"] == "brouillon"]
+    if not brouillons.empty:
+        st.info(f"{nombre(len(brouillons))} achat(s) en brouillon, pas encore validés : ils ne sont pas comptés ici.")
+    valides = documents[documents["statut"] == "valide"]
     # .dt.to_period("M") ramène chaque date à son mois, pour la comparer au mois choisi.
-    du_mois = documents[documents["date_achat"].dt.to_period("M") == mois]
+    du_mois = valides[valides["date_achat"].dt.to_period("M") == mois]
     lignes_du_mois = completes[completes["id_achat"].isin(du_mois["id_achat"])]
 
     documents_case, montant_case, lignes_case = st.columns(3)
@@ -215,7 +225,7 @@ def ecran_achats(propres, resultats, mois, complets, dossier):
     afficher_lectures_du_mois(dossier, mois)
 
 
-def afficher_lecture(dossier, id_achat):
+def afficher_lecture(dossier, id_achat, ouvert=False):
     """Ce que le service a lu sur la photo du document, ligne par ligne, avec ce que les contrôles en disent."""
     lus, lignes_lues, _ = charger_lectures(str(dossier))
     if id_achat not in set(lus["id_achat"]):
@@ -228,7 +238,7 @@ def afficher_lecture(dossier, id_achat):
         if "numero_ligne" in ecarts.columns:
             for numero in ecarts["numero_ligne"]:
                 par_ligne.setdefault(numero, []).append(nom)
-    with st.expander("Ce que la lecture de la photo a proposé"):
+    with st.expander("Ce que la lecture de la photo a proposé", expanded=ouvert):
         total = controles["total des documents"]
         if total.empty:
             st.success("La somme des lignes lues tombe sur le total lu.")
@@ -270,6 +280,45 @@ def afficher_lectures_du_mois(dossier, mois):
             ["Date lue", "Fournisseur lu", "Numéro lu", "Lignes à rattacher", "Contrôles"])
 
 
+def lire_par_mistral(contenu, type_mime):
+    return mistral.lire_document(mistral.client_mistral(), contenu, type_mime)
+
+
+def ecran_envoyer(propres, resultats, mois, complets, dossier):
+    st.header("Envoyer un achat")
+    if any(dossier.resolve() == protege.resolve() for protege in DOSSIERS_VERSIONNES):
+        st.warning(f"{dossier} est publié avec le code : on n'y importe aucun document. "
+                   "Choisir un autre dossier dans la barre latérale.")
+        return
+    st.caption(f"Le document est lu par le service de lecture, puis ajouté en brouillon aux achats de "
+               f"{dossier / 'achats'}. Rien n'entre dans le stock sans validation.")
+    # type= limite le choix aux formats lus ; sur iPhone et iPad, Safari envoie alors les photos en JPEG.
+    fichier = st.file_uploader("Photo ou PDF de la facture ou du ticket", type=["jpg", "jpeg", "png", "pdf"])
+    if fichier is None:
+        st.caption("Sur iPhone ou iPad, « Prendre une photo » ouvre directement l'appareil photo.")
+        return
+    if not st.button("Lire le document", type="primary"):
+        return
+    try:
+        with st.spinner("Lecture du document…"):
+            id_achat = importation.importer_document(dossier / "achats", fichier.name, fichier.getvalue(),
+                                                     lire_par_mistral)
+    except importation.DejaImporte as erreur:
+        st.warning(str(erreur))
+        return
+    except ValueError as erreur:
+        st.error(str(erreur))
+        return
+    except MistralError as erreur:
+        # Une erreur du service (clé refusée, réseau, document trop lourd) : on la montre telle quelle.
+        st.error(f"Le service de lecture a répondu par une erreur : {erreur}")
+        return
+    # Les lectures gardées en mémoire par l'application sont périmées : on les oublie.
+    charger_lectures.clear()
+    st.success(f"Achat {id_achat} ajouté en brouillon.")
+    afficher_lecture(dossier, id_achat, ouvert=True)
+
+
 # Chaque écran reçoit les mêmes données, même s'il n'en utilise qu'une partie.
 ECRANS = {
     "Le mois": ecran_mois,
@@ -278,6 +327,7 @@ ECRANS = {
     "Inventaire": ecran_inventaire,
     "Fiabilité des données": ecran_fiabilite,
     "Achats": ecran_achats,
+    "Envoyer un achat": ecran_envoyer,
 }
 
 st.set_page_config(page_title="Retail Analytics", layout="wide")

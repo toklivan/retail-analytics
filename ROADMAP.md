@@ -89,7 +89,7 @@ Décisions prises : lecture des images par Mistral, hébergé en Europe ; écran
 - [x] Application locale : les écrans des versions déjà livrées
 - [x] Achats fictifs : livraisons, colisage, hausses, promotions, gratuités
 - [x] Réponses de lecture enregistrées et adaptateur photo, testés sans réseau
-- [ ] Lecture réelle des photos et des PDF
+- [x] Lecture réelle des photos et des PDF, envoyés depuis l'application (PC, iPhone, iPad en Wi-Fi local)
 - [ ] Écran de validation et saisie manuelle
 - [ ] Factures électroniques et exports des fournisseurs
 - [ ] Tickets fictifs dessinés, documentation et tag
@@ -166,7 +166,7 @@ Limite assumée : c'est un outil de pilotage, pas une comptabilité. Il ne rempl
 
 ### v1.2.0 : l'envoi des documents (Prévu)
 
-- Photo d'une facture ou d'un ticket prise directement depuis le téléphone, au moment de la livraison
+- Photo d'une facture ou d'un ticket envoyée depuis le téléphone hors du magasin, au moment de la livraison : application accessible depuis l'extérieur, protégée par un mot de passe (en Wi-Fi local, l'envoi existe dès la v0.6)
 - Dépôt d'un relevé ou d'un comptage d'inventaire depuis le téléphone
 
 ---

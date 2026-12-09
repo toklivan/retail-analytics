@@ -135,6 +135,16 @@ streamlit run application.py
 
 Elle lit le jeu fictif de `data/fictif/` ; un autre dossier de même forme se choisit dans la barre latérale. Les écrans reprennent ce que l'outil sait faire aujourd'hui, et chaque version y ajoute le sien.
 
+Pour l'ouvrir aussi depuis un iPhone ou un iPad branché sur le même Wi-Fi :
+
+```
+streamlit run application.py --server.address 0.0.0.0
+```
+
+puis ouvrir `http://<adresse-du-pc>:8501` dans Safari (l'adresse du PC s'obtient avec `hostname -I`). L'application n'a pas de mot de passe : à réserver à un réseau de confiance.
+
+L'écran « Envoyer un achat » lit une photo ou un PDF de facture avec le service de lecture de Mistral. Il demande une clé d'accès, à mettre dans un fichier `.env` à la racine, sur le modèle de `.env.exemple`. Ce fichier reste sur le poste : il est ignoré par Git.
+
 Lancer les tests :
 
 ```
