@@ -65,11 +65,14 @@ SCHEMA_LECTURE = {
                 },
                 "required": ["reference", "code_barres", "libelle", "quantite", "unites_par_colis",
                              "unites_gratuites", "prix_unitaire", "remise", "montant", "taux_tva"],
+                # Le service ne doit rien ajouter d'autre que les champs demandés.
+                "additionalProperties": False,
             },
         },
     },
     "required": ["fournisseur", "type_document", "numero_document", "date_document", "prix_en",
                  "total", "remise_globale", "lignes"],
+    "additionalProperties": False,
 }
 CHAMPS_LIGNE = SCHEMA_LECTURE["properties"]["lignes"]["items"]["required"]
 TYPES_DOCUMENT = {"facture": "facture_papier", "ticket": "ticket"}
