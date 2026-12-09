@@ -8,6 +8,7 @@ Aucun calcul n'est fait ici : l'application appelle les mêmes fonctions que la
 ligne de commande et le rapport mensuel. Chaque version ajoute son écran.
 """
 
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -16,7 +17,7 @@ import streamlit as st
 from mistralai.client.errors import MistralError
 
 from retail_analytics import (achats, controles_achats, graphiques, importation, indicateurs, inventaire, lecture,
-                              mistral, rapport, rattachement, rayons)
+                              mistral, rapport, rattachement, rayons, validation)
 from retail_analytics.affichage import NOMS_DES_JOURS, NOMS_DOCUMENTS, date_fr, euros, evolution_fr, mois_fr, mois_long, nombre, pourcentage
 from retail_analytics.chargement import dernier_inventaire, mois_a_detailler, preparer
 from retail_analytics.graphiques import nom_de_rayon
@@ -284,9 +285,14 @@ def lire_par_mistral(contenu, type_mime):
     return mistral.lire_document(mistral.client_mistral(), contenu, type_mime)
 
 
+def dossier_publie(dossier):
+    """Vrai si le dossier est suivi par Git : rien ne doit y être importé ni modifié depuis l'application."""
+    return any(dossier.resolve() == publie.resolve() for publie in DOSSIERS_VERSIONNES)
+
+
 def ecran_envoyer(propres, resultats, mois, complets, dossier):
     st.header("Envoyer un achat")
-    if any(dossier.resolve() == protege.resolve() for protege in DOSSIERS_VERSIONNES):
+    if dossier_publie(dossier):
         st.warning(f"{dossier} est publié avec le code : on n'y importe aucun document. "
                    "Choisir un autre dossier dans la barre latérale.")
         return
@@ -319,6 +325,182 @@ def ecran_envoyer(propres, resultats, mois, complets, dossier):
     afficher_lecture(dossier, id_achat, ouvert=True)
 
 
+def afficher_justificatif(dossier_achats, document):
+    """La photo du document, ou de quoi ouvrir son PDF ; une mention s'il n'y a pas de justificatif."""
+    photo = document["photo"]
+    chemin = dossier_achats / photo if pd.notna(photo) else None
+    if chemin is None or not chemin.exists():
+        st.caption("Pas de justificatif pour cet achat.")
+    elif chemin.suffix.lower() == ".pdf":
+        st.download_button("Ouvrir le PDF", chemin.read_bytes(), file_name=chemin.name, mime="application/pdf")
+    else:
+        try:
+            st.image(str(chemin))
+        except OSError:
+            # Un fichier abîmé ou d'un format inattendu ne doit pas empêcher de corriger le document.
+            st.caption(f"La photo {photo} ne s'affiche pas : fichier abîmé ou format inattendu.")
+
+
+def saisir_a_la_main(documents, lignes, dossier_achats):
+    """Le formulaire qui crée un brouillon vide, à compléter ligne par ligne."""
+    with st.expander("Saisir un achat à la main"):
+        st.caption("En dernier recours, quand la photo ne passe pas ou qu'il n'y a pas de document.")
+        # st.form regroupe les champs : rien ne se passe avant le clic sur le bouton du formulaire.
+        with st.form("saisie_manuelle"):
+            fournisseur = st.selectbox("Fournisseur", validation.fournisseurs_connus(documents), index=None,
+                                       accept_new_options=True, placeholder="Choisir ou taper un nom")
+            jour = st.date_input("Date du document", value=date.today(), format="DD/MM/YYYY")
+            type_document = st.selectbox("Document", ["ticket", "facture_papier", "sans_justificatif"],
+                                         format_func=NOMS_DOCUMENTS.get)
+            prix_en = st.radio("Les prix sont", ["HT", "TTC"], horizontal=True)
+            numero = st.text_input("Numéro du document (facultatif)")
+            if st.form_submit_button("Créer le brouillon"):
+                if not fournisseur:
+                    st.error("Choisir ou taper le nom du fournisseur.")
+                    return
+                tous, toutes, id_achat = validation.nouveau_brouillon(documents, lignes, jour, fournisseur,
+                                                                      type_document, prix_en, numero or None)
+                achats.ecrire_achats(dossier_achats, tous, toutes)
+                # Le nouveau brouillon sera le brouillon choisi au prochain affichage.
+                st.session_state["brouillon"] = id_achat
+                st.session_state["message"] = f"Brouillon {id_achat} créé : ajouter ses lignes."
+                st.rerun()
+
+
+def tableau_des_lignes(rattachees, document, documents, lignes, correspondances, id_achat):
+    """Le tableau des lignes à corriger, montants en euros, avec le dernier prix payé pour comparer."""
+    table = validation.lignes_a_editer(rattachees.drop(columns="rattachement"))
+    prix = validation.derniers_prix(documents, lignes)
+    fournisseur = document["fournisseur"]
+    # Pour chaque produit, le dernier prix payé chez ce fournisseur, s'il existe.
+    table["dernier_prix"] = [prix["prix_colis"].get((fournisseur, produit), pd.NA) for produit in table["libelle"]]
+    table["dernier_prix"] = table["dernier_prix"].astype("Float64") / 100
+    unite = document["prix_saisis_en"]
+    colonnes = {
+        "libelle_document": st.column_config.TextColumn("Libellé imprimé"),
+        "libelle": st.column_config.SelectboxColumn("Produit", options=sorted(correspondances["libelle"])),
+        "quantite_colis": st.column_config.NumberColumn("Colis", min_value=0, step=1),
+        "unites_par_colis": st.column_config.NumberColumn("Unités par colis", min_value=1, step=1),
+        "unites_gratuites": st.column_config.NumberColumn("Gratuites", min_value=0, step=1),
+        "prix_colis": st.column_config.NumberColumn(f"Prix du colis {unite}", format="%.2f €", step=0.01),
+        "remise": st.column_config.NumberColumn("Remise", format="%.2f €", min_value=0, step=0.01),
+        "montant_ligne": st.column_config.NumberColumn(f"Montant {unite}", format="%.2f €", step=0.01),
+        "taux_tva": st.column_config.NumberColumn("TVA %", step=0.1),
+        "dernier_prix": st.column_config.NumberColumn("Dernier prix payé", format="%.2f €"),
+        "reference_fournisseur": st.column_config.TextColumn("Référence"),
+        "code_barres": st.column_config.TextColumn("Code-barres"),
+    }
+    # num_rows="dynamic" permet d'ajouter et de supprimer des lignes ; la clé propre au brouillon
+    # repart du document enregistré quand on change de brouillon.
+    corrige = st.data_editor(table, key=f"lignes-{id_achat}", num_rows="dynamic", hide_index=True,
+                             column_config=colonnes, column_order=list(colonnes), disabled=["dernier_prix"])
+    return validation.lignes_editees(corrige.drop(columns="dernier_prix"), id_achat)
+
+
+def document_corrige(document, documents, id_achat):
+    """Les champs du document, modifiables ; rend le document corrigé, sur une ligne."""
+    connus = validation.fournisseurs_connus(documents)
+    actuel = document["fournisseur"]
+    options = connus if pd.isna(actuel) or actuel in connus else [actuel, *connus]
+    fournisseur = st.selectbox("Fournisseur", options, index=None if pd.isna(actuel) else options.index(actuel),
+                               accept_new_options=True, placeholder="Choisir ou taper un nom", key=f"fournisseur-{id_achat}")
+    gauche, droite = st.columns(2)
+    jour = gauche.date_input("Date", value=None if pd.isna(document["date_achat"]) else document["date_achat"].date(),
+                             format="DD/MM/YYYY", key=f"date-{id_achat}")
+    numero = droite.text_input("Numéro", value="" if pd.isna(document["numero_document"]) else document["numero_document"],
+                               key=f"numero-{id_achat}")
+    prix_en = st.radio("Les prix sont", ["HT", "TTC"], index=["HT", "TTC"].index(document["prix_saisis_en"]),
+                       horizontal=True, key=f"prix-{id_achat}")
+    gauche, droite = st.columns(2)
+    total = gauche.number_input("Total du document (€)", value=None if pd.isna(document["total_declare"])
+                                else document["total_declare"] / 100, step=0.01, format="%.2f", key=f"total-{id_achat}")
+    remise = droite.number_input("Remise sur le document (€)", min_value=0.0, value=0.0 if pd.isna(document["remise_globale"])
+                                 else document["remise_globale"] / 100, step=0.01, format="%.2f", key=f"remise-{id_achat}")
+    return documents[documents["id_achat"] == id_achat].assign(
+        fournisseur=fournisseur, date_achat=pd.Timestamp(jour) if jour else pd.NaT, numero_document=numero or None,
+        total_declare=None if total is None else round(total * 100), remise_globale=round(remise * 100),
+        prix_saisis_en=prix_en)
+
+
+def ecran_valider(propres, resultats, mois, complets, dossier):
+    st.header("Valider les achats")
+    if "message" in st.session_state:
+        st.success(st.session_state.pop("message"))
+    dossier_achats = dossier / "achats"
+    publie = dossier_publie(dossier)
+    if publie:
+        st.warning(f"{dossier} est publié avec le code : on peut regarder, mais rien n'y est enregistré.")
+    documents, lignes = achats.lire_achats(dossier_achats)
+    correspondances = rayons.lire_correspondances(dossier / "correspondances.csv")
+    if not publie:
+        saisir_a_la_main(documents, lignes, dossier_achats)
+    a_valider = validation.brouillons(documents)
+    if a_valider.empty:
+        st.info("Aucun achat en brouillon. Une photo s'envoie depuis « Envoyer un achat ».")
+        return
+
+    noms = {d.id_achat: f"{'sans date' if pd.isna(d.date_achat) else date_fr(d.date_achat)} · "
+                        f"{'fournisseur inconnu' if pd.isna(d.fournisseur) else d.fournisseur} · "
+                        f"{NOMS_DOCUMENTS[d.type_document]}" for d in a_valider.itertuples()}
+    if st.session_state.get("brouillon") not in noms:
+        st.session_state.pop("brouillon", None)
+    id_achat = st.selectbox(f"Brouillons à valider ({nombre(len(noms))})", list(noms), format_func=noms.get,
+                            key="brouillon")
+    document = a_valider.set_index("id_achat").loc[id_achat]
+    memoire = validation.memoire_a_jour(rattachement.lire_memoire(dossier_achats, correspondances),
+                                        documents, lignes, correspondances)
+    du_document = documents[documents["id_achat"] == id_achat]
+    rattachees = rattachement.rattacher_lignes(du_document, lignes[lignes["id_achat"] == id_achat],
+                                               correspondances, memoire)
+
+    # Sur un écran étroit (iPhone), les deux colonnes s'empilent : la photo, puis le document.
+    photo, fiche = st.columns([2, 3])
+    with photo:
+        afficher_justificatif(dossier_achats, document)
+    with fiche:
+        corrige = document_corrige(document, documents, id_achat)
+    st.subheader("Lignes")
+    st.caption("Corriger ce qui a été mal lu. Une ligne s'ajoute en bas du tableau ; le produit se choisit "
+               "dans le référentiel.")
+    lignes_corrigees = tableau_des_lignes(rattachees, corrige.iloc[0], documents, lignes, correspondances, id_achat)
+    tous, toutes = validation.remplacer(documents, lignes, corrige, lignes_corrigees)
+
+    raisons = validation.bloquants(tous, toutes, id_achat)
+    for raison in raisons:
+        st.error(f"À corriger : {raison}.")
+    for message in validation.avertissements(tous, toutes, id_achat):
+        st.warning(message)
+    if not raisons:
+        st.success("Le document tombe juste : il peut être validé.")
+
+    enregistrer, valider, supprimer = st.columns(3)
+    if enregistrer.button("Enregistrer le brouillon", disabled=publie):
+        achats.ecrire_achats(dossier_achats, tous, toutes)
+        st.session_state["message"] = f"Brouillon {id_achat} enregistré."
+        st.rerun()
+    if valider.button("Valider", type="primary", disabled=publie or bool(raisons)):
+        tous, toutes = validation.valider(tous, toutes, id_achat)
+        achats.ecrire_achats(dossier_achats, tous, toutes)
+        rattachement.ecrire_memoire(dossier_achats, validation.memoire_a_jour(memoire, tous, toutes, correspondances),
+                                    correspondances)
+        charger_lectures.clear()
+        st.session_state["message"] = f"Achat {id_achat} validé."
+        st.rerun()
+    if supprimer.button("Supprimer le brouillon", disabled=publie):
+        restants, restantes = validation.supprimer(documents, lignes, id_achat)
+        achats.ecrire_achats(dossier_achats, restants, restantes)
+        # La photo et la lecture partent avec le brouillon : un prochain achat pourra reprendre son numéro.
+        fichiers = [dossier_achats / lecture.DOSSIER_LECTURES / f"{id_achat}.json"]
+        if pd.notna(document["photo"]):
+            fichiers.append(dossier_achats / document["photo"])
+        for fichier in fichiers:
+            # missing_ok : pas d'erreur si le fichier n'existe pas (saisie à la main, sans photo).
+            fichier.unlink(missing_ok=True)
+        charger_lectures.clear()
+        st.session_state["message"] = f"Brouillon {id_achat} supprimé, avec sa photo et sa lecture."
+        st.rerun()
+
+
 # Chaque écran reçoit les mêmes données, même s'il n'en utilise qu'une partie.
 ECRANS = {
     "Le mois": ecran_mois,
@@ -328,6 +510,7 @@ ECRANS = {
     "Fiabilité des données": ecran_fiabilite,
     "Achats": ecran_achats,
     "Envoyer un achat": ecran_envoyer,
+    "Valider les achats": ecran_valider,
 }
 
 st.set_page_config(page_title="Retail Analytics", layout="wide")

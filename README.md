@@ -145,6 +145,8 @@ puis ouvrir `http://<adresse-du-pc>:8501` dans Safari (l'adresse du PC s'obtient
 
 L'écran « Envoyer un achat » lit une photo ou un PDF de facture avec le service de lecture de Mistral. Il demande une clé d'accès, à mettre dans un fichier `.env` à la racine, sur le modèle de `.env.exemple`. Ce fichier reste sur le poste : il est ignoré par Git.
 
+L'écran « Valider les achats » montre chaque achat en brouillon à côté de sa photo : on corrige ce qui a été mal lu, on choisit les produits non reconnus, puis on valide. Un achat se saisit aussi à la main depuis cet écran.
+
 Lancer les tests :
 
 ```
