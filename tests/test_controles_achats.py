@@ -70,3 +70,27 @@ def test_signale_les_documents_en_double():
         ("2026-03-06-002", "même fournisseur, date et total, sans justificatif"),
         ("2026-03-07-001", "même justificatif"),
     ]
+
+
+def test_signale_une_ligne_dont_la_multiplication_ne_tombe_pas_juste():
+    # Le prix du colis de cola lu 10,30 € au lieu de 10,80 € : 2 × 10,30 ne fait pas 21,60.
+    lignes = faire_lignes({**LIGNES_GROSSISTE[0], "prix_colis": 1030}, *LIGNES_GROSSISTE[1:])
+    ecarts = controles_achats.calculs_de_ligne(lignes)
+    assert ecarts[["numero_ligne", "montant_ligne", "montant_calcule"]].values.tolist() == [[1, 2160, 2060]]
+
+
+def test_une_ligne_sans_prix_imprime_n_est_pas_jugee_sur_sa_multiplication():
+    lignes = faire_lignes({**LIGNES_GROSSISTE[0], "prix_colis": None})
+    assert controles_achats.calculs_de_ligne(lignes).empty
+
+
+def test_liste_les_achats_a_verifier_avec_leurs_controles():
+    achats = faire_achats({**GROSSISTE, "total_declare": None}, HYPER)
+    lignes = faire_lignes({**LIGNES_GROSSISTE[0], "prix_colis": 1030}, *LIGNES_GROSSISTE[1:], *LIGNES_HYPER)
+    a_verifier = controles_achats.achats_a_verifier(achats, lignes)
+    assert a_verifier.values.tolist() == [["2026-03-02-001", "total des documents, calcul des lignes"]]
+
+
+def test_des_achats_justes_ne_sont_pas_a_verifier():
+    achats, lignes = faire_achats(GROSSISTE, HYPER), faire_lignes(*LIGNES_GROSSISTE, *LIGNES_HYPER)
+    assert controles_achats.achats_a_verifier(achats, lignes).empty
