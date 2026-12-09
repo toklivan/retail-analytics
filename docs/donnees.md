@@ -409,6 +409,12 @@ Chaque correction enrichit les correspondances : avec le temps, il y a de moins 
 
 **L'envoi d'un document.** La photo ou le PDF s'envoie depuis l'écran « Envoyer un achat » de l'application, sur le PC ou dans Safari sur iPhone et iPad, en Wi-Fi local. L'outil vérifie le format (JPEG, PNG ou PDF), reconnaît un fichier déjà importé à son empreinte (et ne le relit pas, puisque chaque lecture est payée), envoie le document au service de lecture de Mistral (`mistral.py`, modèle daté fixé dans le code), puis range le justificatif dans `justificatifs/`, la réponse brute dans `lectures/` et ajoute l'achat en brouillon. Rien n'est écrit si une étape échoue. Un brouillon ne compte pas dans les achats du mois : il attend la validation. La clé d'accès au service se met dans `.env` (modèle dans `.env.exemple`).
 
+**L'écran de validation.** Chaque brouillon s'ouvre avec sa photo à côté du document et de ses lignes, toutes corrigeables. Les lignes arrivent déjà rattachées quand l'outil reconnaît le produit (code-barres, puis mémoire du fournisseur) ; sinon, le produit se choisit dans le référentiel. Le dernier prix payé du produit chez ce fournisseur est affiché à côté, pour comparer. Les contrôles sont refaits à chaque correction (`validation.py`) :
+- bloquent la validation, avec la ligne et les montants en cause : un fournisseur ou une date absents, un document sans ligne, une somme qui ne tombe pas sur le total, une ligne dont colis × prix ne donne pas le montant, une ligne incomplète, un doublon ;
+- avertissent seulement : le premier achat chez un fournisseur, une ligne sans produit (fournitures, sacs : elle ne comptera pas dans le stock), un coût unitaire très éloigné du dernier achat validé.
+
+À la validation, la mémoire des rattachements apprend les produits choisis. Un brouillon peut aussi être enregistré sans être validé, ou supprimé avec sa photo et sa lecture.
+
 ### Ce que la photo impose
 
 - **Un service externe.** Les modèles capables de lire ces images tournent chez un prestataire. Chaque document est envoyé à ce service : des données commerciales sortent du poste. C'est un choix à faire en connaissance de cause, avec le prestataire, son coût par document et sa politique de conservation des données. Une solution entièrement locale (reconnaissance de caractères libre) existe mais lit beaucoup moins bien.
@@ -571,4 +577,8 @@ Prix de vente suggéré pour un taux de marque cible : prix HT = coût HT / (1 �
 - Les photos HEIC des iPhone ne sont pas lues. Envoyées depuis l'application dans Safari, elles sont en principe converties en JPEG par l'appareil ; sinon, l'iPhone se règle sur « Le plus compatible ».
 - Une réponse du service refusée (forme fausse) n'est pas enregistrée : seul le message d'erreur reste. La lecture est perdue et le document se renvoie.
 - Le modèle de lecture fixé est la version OCR 3 de Mistral (`mistral-ocr-2512`), la moins chère. Elle sera comparée à la version suivante sur les tickets fictifs avant d'en changer.
+- Une ligne sans produit peut être validée : elle ne compte pas dans le stock. Une vraie version distinguera les achats qui ne se revendent pas (fournitures, emballages) des produits absents du référentiel.
+- À la validation, le colisage habituel proposé par la mémoire est enregistré dans la ligne, comme s'il était imprimé : c'est le commerçant qui l'a accepté en validant.
+- Un achat validé ne se modifie pas depuis l'application : une erreur découverte après coup se corrige dans `achats.csv` et `lignes_achat.csv`.
+- Sur un écran de téléphone, le tableau des lignes est plus large que l'écran et défile de côté. La tablette convient mieux à la validation.
 - Le générateur n'invente pas encore de pertes (DLC, casse, vol) : le stock simulé ne baisse que par les ventes. Elles arriveront avec la vérité terrain du stock, en v0.7.

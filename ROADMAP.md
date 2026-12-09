@@ -90,7 +90,7 @@ Décisions prises : lecture des images par Mistral, hébergé en Europe ; écran
 - [x] Achats fictifs : livraisons, colisage, hausses, promotions, gratuités
 - [x] Réponses de lecture enregistrées et adaptateur photo, testés sans réseau
 - [x] Lecture réelle des photos et des PDF, envoyés depuis l'application (PC, iPhone, iPad en Wi-Fi local)
-- [ ] Écran de validation et saisie manuelle
+- [x] Écran de validation et saisie manuelle
 - [ ] Factures électroniques et exports des fournisseurs
 - [ ] Tickets fictifs dessinés, documentation et tag
 

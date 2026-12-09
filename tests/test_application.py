@@ -107,3 +107,90 @@ def test_un_brouillon_n_est_pas_compte_dans_les_achats_du_mois(tmp_path):
     assert not application.exception
     assert "1 achat(s) en brouillon" in application.info[0].value
     assert [m.value for m in application.metric][:2] == ["0", "0,00 €"]
+
+
+# --- L'écran de validation ---------------------------------------------------
+
+def dossier_avec_brouillon(tmp_path, **changements):
+    """Le grossiste validé des tests, et une nouvelle facture en brouillon, juste sauf changement demandé."""
+    from retail_analytics import achats as module_achats, lecture as module_lecture
+    from tests.test_achats import GROSSISTE, LIGNES_GROSSISTE, faire_achats, faire_lignes
+    from tests.test_validation import BROUILLON, LIGNES_BROUILLON
+    dossier = dossier_de_travail(tmp_path)
+    module_achats.ecrire_achats(dossier / "achats",
+                                faire_achats({**GROSSISTE, "total_declare": 5088}, {**BROUILLON, **changements}),
+                                faire_lignes(*LIGNES_GROSSISTE, *LIGNES_BROUILLON))
+    return dossier
+
+
+def ecran_validation(dossier):
+    application = lancer(dossier)
+    application.sidebar.radio[0].set_value("Valider les achats").run()
+    assert not application.exception
+    return application
+
+
+def bouton(application, texte):
+    return next(b for b in application.button if b.label == texte)
+
+
+def test_sans_brouillon_l_ecran_le_dit(tmp_path):
+    application = ecran_validation(dossier_de_travail(tmp_path))
+    assert "Aucun achat en brouillon" in application.info[0].value
+
+
+def test_un_brouillon_juste_se_valide_et_la_memoire_apprend(tmp_path):
+    from retail_analytics import achats as module_achats
+    dossier = dossier_avec_brouillon(tmp_path)
+    application = ecran_validation(dossier)
+    assert "tombe juste" in application.success[0].value
+    bouton(application, "Valider").click().run()
+    assert not application.exception
+    assert "validé" in application.success[0].value
+    documents, _ = module_achats.lire_achats(dossier / "achats")
+    assert (documents["statut"] == "valide").all()
+    assert (dossier / "achats" / "correspondances_fournisseurs.csv").exists()
+
+
+def test_un_total_faux_empeche_de_valider(tmp_path):
+    application = ecran_validation(dossier_avec_brouillon(tmp_path, total_declare=3300))
+    assert application.error[0].value == ("À corriger : la somme des lignes (33,60 €) ne tombe pas sur le total "
+                                          "du document (33,00 €).")
+    assert bouton(application, "Valider").disabled
+
+
+def test_corriger_le_total_a_l_ecran_permet_de_valider(tmp_path):
+    application = ecran_validation(dossier_avec_brouillon(tmp_path, total_declare=3300))
+    next(n for n in application.number_input if n.label.startswith("Total")).set_value(33.60).run()
+    assert not application.error
+    assert not bouton(application, "Valider").disabled
+
+
+def test_supprimer_un_brouillon(tmp_path):
+    from retail_analytics import achats as module_achats
+    dossier = dossier_avec_brouillon(tmp_path)
+    application = ecran_validation(dossier)
+    bouton(application, "Supprimer le brouillon").click().run()
+    assert "supprimé" in application.success[0].value
+    documents, _ = module_achats.lire_achats(dossier / "achats")
+    assert documents["statut"].tolist() == ["valide"]
+
+
+def test_une_saisie_a_la_main_cree_un_brouillon_a_completer(tmp_path):
+    from retail_analytics import achats as module_achats
+    dossier = dossier_avec_brouillon(tmp_path)
+    application = ecran_validation(dossier)
+    formulaire = application.get("form")[0]
+    next(s for s in formulaire.selectbox if s.label == "Fournisseur").set_value("Grossiste Exemple")
+    bouton(application, "Créer le brouillon").click().run()
+    assert not application.exception
+    assert "créé" in application.success[0].value
+    documents, _ = module_achats.lire_achats(dossier / "achats")
+    assert documents.loc[documents["source"] == "manuel", "statut"].tolist() == ["brouillon"]
+    # Le nouveau brouillon, sans ligne, ne peut pas être validé tel quel.
+    assert any("aucune ligne" in erreur.value for erreur in application.error)
+
+
+def test_dans_un_dossier_publie_on_regarde_sans_rien_enregistrer():
+    application = ecran_validation(FIXTURES)
+    assert "publié avec le code" in application.warning[0].value
